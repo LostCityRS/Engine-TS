@@ -1352,12 +1352,47 @@ export default class Player extends PathingEntity {
         return Math.floor(base + Math.max(melee, range, magic));
     }
 
+    
+    // headicons is the script bitmask from headicon.constant.
+    // headicons_pk: 0 white skull.
+    getSkullIcon(): number {
+        if ((this.headicons & 0x1) !== 0) {
+            return 0;
+        }
+        return 0xff;
+    }
+
+    // headicons_prayer, in archive order:
+    // 0 melee, 1 missiles, 2 magic, 3 retribution, 4 smite, 5 redemption, 6 magic+missiles.
+    getPrayerIcon(): number {
+        const icons = this.headicons;
+        if ((icons & (1 << 10)) !== 0) {
+            return 4; // smite
+        }
+        if ((icons & (1 << 9)) !== 0) {
+            return 5; // redemption
+        }
+        if ((icons & (1 << 8)) !== 0) {
+            return 3; // retribution
+        }
+        if ((icons & (1 << 5)) !== 0) {
+            return 2; // protect from magic
+        }
+        if ((icons & (1 << 4)) !== 0) {
+            return 1; // protect from missiles
+        }
+        if ((icons & (1 << 3)) !== 0) {
+            return 0; // protect from melee
+        }
+        return 0xff;
+    }
+
     generateAppearance(): Uint8Array {
         const stream = Packet.alloc(0);
 
         stream.p1(this.gender);
-        stream.p1(0xff); // prayer icon?
-        stream.p1(0xff); // skull icon?
+        stream.p1(this.getSkullIcon());
+        stream.p1(this.getPrayerIcon());
 
         const skippedSlots = [];
 
