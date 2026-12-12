@@ -1,9 +1,8 @@
 import fs from 'fs';
 import fsp from 'fs/promises';
 
-import bcrypt from 'bcrypt';
+import * as bcrypt from 'bcrypt-ts';
 import { WebSocket, WebSocketServer } from 'ws';
-
 
 import { db, toDbDate } from '#/db/query.js';
 import Player from '#/engine/entity/Player.js';
@@ -13,13 +12,11 @@ import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import { toSafeName } from '#/util/JString.js';
 import { printInfo } from '#/util/Logger.js';
-import { getUnreadMessageCount } from '#/server/login/Messages.js';
 import { startManagementWeb } from '#/web.js';
 import InvType from '#/cache/config/InvType.js';
 
-async function updateHiscores(account: { id: number, staffmodlevel: number, banned_until: string | null } | undefined, player: Player, profile: string) {
-    if (!account)
-        return;
+async function updateHiscores(account: { id: number; staffmodlevel: number; banned_until: string | null } | undefined, player: Player, profile: string) {
+    if (!account) return;
 
     if (account.staffmodlevel > 1) {
         return;
@@ -142,14 +139,14 @@ export default class LoginServer {
     }
 
     constructor() {
-        if (Environment.LOGIN_SERVER && !Environment.EASY_STARTUP) {
+        if (Environment.login.enabled && !Environment.easyStartup) {
             startManagementWeb();
         }
 
         InvType.load('data/pack');
 
-        this.server = new WebSocketServer({ port: Environment.LOGIN_PORT, host: '0.0.0.0' }, () => {
-            printInfo(`Login server listening on port ${Environment.LOGIN_PORT}`);
+        this.server = new WebSocketServer({ port: Environment.login.port, host: '0.0.0.0' }, () => {
+            printInfo(`Login server listening on port ${Environment.login.port}`);
         });
 
         this.server.on('connection', (s: WebSocket) => {
@@ -171,7 +168,7 @@ export default class LoginServer {
                     } else if (type === 'player_login') {
                         const { nodeMembers, replyTo, username, password, uid, socket, remoteAddress, reconnecting, hasSave } = msg;
                         const safeName = toSafeName(username);
-                        
+
                         if (this.loginRequests.has(safeName)) {
                             s.send(
                                 JSON.stringify({
@@ -196,16 +193,14 @@ export default class LoginServer {
                                 return;
                             }
 
-                            let account = await db.selectFrom('account')
-                                .leftJoin('account_login', join => join
-                                    .onRef('account_id', '=', 'id')
-                                    .on('profile', '=', profile)
-                                )
+                            let account = await db
+                                .selectFrom('account')
+                                .leftJoin('account_login', join => join.onRef('account_id', '=', 'id').on('profile', '=', profile))
                                 .where('username', '=', username)
                                 .selectAll()
                                 .executeTakeFirst();
 
-                            if (!Environment.WEBSITE_REGISTRATION && !account) {
+                            if (!Environment.website.registration && !account) {
                                 // register the user automatically
                                 const insertResult = await db
                                     .insertInto('account')
@@ -221,50 +216,12 @@ export default class LoginServer {
                                     return;
                                 }
 
-                                account = await db.selectFrom('account')
-                                    .leftJoin('account_login', join => join
-                                        .onRef('account_id', '=', 'id')
-                                        .on('profile', '=', profile)
-                                    )
+                                account = await db
+                                    .selectFrom('account')
+                                    .leftJoin('account_login', join => join.onRef('account_id', '=', 'id').on('profile', '=', profile))
                                     .where('username', '=', username)
                                     .selectAll()
                                     .executeTakeFirst();
-                            }
-
-                            if (account) {
-                                const recent = await db
-                                    .selectFrom('login')
-                                    .selectAll()
-                                    .where('account_id', '=', account.id)
-                                    .where('ip', '=', remoteAddress)
-                                    .where('timestamp', '>=', toDbDate(new Date(Date.now() - 5000)))
-                                    .limit(3)
-                                    .execute();
-
-                                if (recent.length === 3) {
-                                    // rate limited
-                                    s.send(
-                                        JSON.stringify({
-                                            replyTo,
-                                            response: 8
-                                        })
-                                    );
-                                    return;
-                                }
-
-                                // todo: concurrent logins by ip
-
-                                await db
-                                    .insertInto('login')
-                                    .values({
-                                        uuid: socket,
-                                        account_id: account.id,
-                                        world: nodeId,
-                                        timestamp: toDbDate(nodeTime),
-                                        uid,
-                                        ip: remoteAddress
-                                    })
-                                    .execute();
                             }
 
                             if (!account || !(await bcrypt.compare(password.toLowerCase(), account.password))) {
@@ -290,7 +247,7 @@ export default class LoginServer {
                             }
 
                             if (nodeMembers && !account.members) {
-                                if (Environment.NODE_AUTO_SUBSCRIBE_MEMBERS) {
+                                if (Environment.node.autoSubscribeMembers) {
                                     // Set members=1 for the account and proceed with login
                                     await db.updateTable('account').where('id', '=', account.id).set('members', 1).executeTakeFirstOrThrow();
                                     account.members = 1;
@@ -319,8 +276,6 @@ export default class LoginServer {
                                     })
                                     .execute();
 
-                                const messageCount = await getUnreadMessageCount(account.id);
-
                                 if (!hasSave) {
                                     const save = await fsp.readFile(`data/players/${profile}/${username}.sav`);
                                     if (!save || !PlayerLoading.verify(new Packet(save))) {
@@ -337,7 +292,7 @@ export default class LoginServer {
                                             muted_until: account.muted_until,
                                             save: save.toString('base64'),
                                             members: account.members,
-                                            messageCount
+                                            messageCount: 0
                                         })
                                     );
                                 } else {
@@ -349,7 +304,7 @@ export default class LoginServer {
                                             staffmodlevel: account.staffmodlevel,
                                             muted_until: account.muted_until,
                                             members: account.members,
-                                            messageCount
+                                            messageCount: 0
                                         })
                                     );
                                 }
@@ -360,20 +315,6 @@ export default class LoginServer {
                                     JSON.stringify({
                                         replyTo,
                                         response: 3
-                                    })
-                                );
-                                return;
-                            } else if (account.staffmodlevel < 2 
-                                && account.logged_out !== null 
-                                && account.logged_out !== 0 
-                                && account.logged_out !== nodeId 
-                                && account.logout_time !== null 
-                                && new Date(account.logout_time) >= new Date(Date.now() - 45000)) {
-                                // rate limited (hop timer)
-                                s.send(
-                                    JSON.stringify({
-                                        replyTo,
-                                        response: 6
                                     })
                                 );
                                 return;
@@ -392,8 +333,6 @@ export default class LoginServer {
                                 })
                                 .execute();
 
-                            const messageCount = await getUnreadMessageCount(account.id);
-
                             if (!fs.existsSync(`data/players/${profile}/${username}.sav`)) {
                                 // not an error - never logged in before
                                 // ^ Only not an error if the user has never logged in before:
@@ -409,7 +348,7 @@ export default class LoginServer {
                                             account_id: account.id,
                                             staffmodlevel: account.staffmodlevel,
                                             muted_until: account.muted_until,
-                                            messageCount
+                                            messageCount: 0
                                         })
                                     );
                                 }
@@ -430,14 +369,15 @@ export default class LoginServer {
                                         save: save.toString('base64'),
                                         muted_until: account.muted_until,
                                         members: account.members,
-                                        messageCount
+                                        messageCount: 0
                                     })
                                 );
                             }
 
                             // Login is valid - update account table
                             if (account.account_id) {
-                                await db.updateTable('account_login')
+                                await db
+                                    .updateTable('account_login')
                                     .set({
                                         logged_in: nodeId,
                                         login_time: toDbDate(new Date())
@@ -446,7 +386,8 @@ export default class LoginServer {
                                     .where('profile', '=', profile)
                                     .executeTakeFirst();
                             } else {
-                                await db.insertInto('account_login')
+                                await db
+                                    .insertInto('account_login')
                                     .values({
                                         account_id: account.id,
                                         profile: profile,
@@ -472,15 +413,13 @@ export default class LoginServer {
                             console.error(username, 'Invalid save file');
                         }
 
-                        const account = await db.selectFrom('account')
-                            .leftJoin('account_login', join => join
-                                .onRef('account_id', '=', 'id')
-                                .on('profile', '=', profile)
-                            )
+                        const account = await db
+                            .selectFrom('account')
+                            .leftJoin('account_login', join => join.onRef('account_id', '=', 'id').on('profile', '=', profile))
                             .where('username', '=', username)
                             .selectAll()
                             .executeTakeFirst();
-                        
+
                         if (account?.account_id) {
                             await db
                                 .updateTable('account_login')
@@ -521,10 +460,7 @@ export default class LoginServer {
 
                         const account = await db
                             .selectFrom('account')
-                            .leftJoin('account_login', join => join
-                                .onRef('account_id', '=', 'id')
-                                .on('profile', '=', profile)
-                            )
+                            .leftJoin('account_login', join => join.onRef('account_id', '=', 'id').on('profile', '=', profile))
                             .where('username', '=', username)
                             .selectAll()
                             .executeTakeFirst();
@@ -540,7 +476,6 @@ export default class LoginServer {
                                 .where('profile', '=', profile)
                                 .executeTakeFirst();
                         }
-                        
                     } else if (type === 'player_ban') {
                         const { _staff, username, until } = msg;
 

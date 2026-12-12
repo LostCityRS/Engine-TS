@@ -6,7 +6,7 @@ import Obj from '#/engine/entity/Obj.js';
 import Player from '#/engine/entity/Player.js';
 import { ScriptArgument } from '#/engine/entity/PlayerQueueRequest.js';
 import ScriptFile from '#/engine/script/ScriptFile.js';
-import ScriptPointer, { ScriptPointerNameMap } from '#/engine/script/ScriptPointer.js';
+import ScriptPointer from '#/engine/script/ScriptPointer.js';
 import ServerTriggerType from '#/engine/script/ServerTriggerType.js';
 import { toInt32 } from '#/util/Numbers.js';
 
@@ -121,7 +121,7 @@ export default class ScriptState {
      */
     timespent: number = 0;
 
-    huntIterator: IterableIterator<Entity> | null = null;
+    playerIterator: IterableIterator<Player> | null = null;
     npcIterator: IterableIterator<Npc> | null = null;
     locIterator: IterableIterator<Loc> | null = null;
     objIterator: IterableIterator<Obj> | null = null;
@@ -180,39 +180,19 @@ export default class ScriptState {
     }
 
     /**
-     * Verifies all `pointers` are enabled.
-     *
-     * @param pointers The pointers to check for.
-     */
-    pointerCheck(...pointers: ScriptPointer[]) {
-        for (let i = 0; i < pointers.length; i++) {
-            const flag = 1 << pointers[i];
-            if ((this.pointers & flag) != flag) {
-                throw new Error(`Required pointer: ${ScriptState.pointerPrint(flag)}, current: ${ScriptState.pointerPrint(this.pointers)}`);
-            }
-        }
-    }
-
-    /**
-     * Pretty prints all enables flags using the names from `ScriptPointer`.
-     *
-     * @param flags The flags to print.
-     */
-    private static pointerPrint(flags: number): string {
-        let text = '';
-        for (let i = 0; i < ScriptPointer._LAST; i++) {
-            if ((flags & (1 << i)) != 0) {
-                text += `${ScriptPointerNameMap.get(i)}, `;
-            }
-        }
-        return text.substring(0, text.lastIndexOf(','));
-    }
-
-    /**
      * Gets the active player. Automatically checks the operand to determine primary and secondary.
      */
     get activePlayer() {
         const player = this.intOperand === 0 ? this._activePlayer : this._activePlayer2;
+        if (player === null) {
+            throw new Error('Attempt to access null active_player');
+        }
+        return player;
+    }
+
+    // gets the secondary player from the perspective of the command (.command returns player1)
+    get activePlayer2() {
+        const player = this.intOperand === 0 ? this._activePlayer2 : this._activePlayer;
         if (player === null) {
             throw new Error('Attempt to access null active_player');
         }

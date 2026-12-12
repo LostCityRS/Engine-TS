@@ -1,6 +1,6 @@
 import fs from 'fs';
 
-import { LocShape } from '@2004scape/rsmod-pathfinder';
+import { LocShape } from '#/engine/routefinder/flags.js';
 
 import FloType from '#/cache/config/FloType.js';
 import LocType from '#/cache/config/LocType.js';
@@ -11,6 +11,8 @@ import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import { printWarning } from '#/util/Logger.js';
 import { convertImage } from '#tools/pack/PixPack.js';
+import { openArtifactStore } from '#tools/pack/ArtifactCache.js';
+import { MapPack } from '#tools/pack/PackFile.js';
 
 // function packWater(underlay: Packet, overlay: Packet, mx: number, mz: number) {
 //     underlay.p1(mx);
@@ -28,13 +30,16 @@ import { convertImage } from '#tools/pack/PixPack.js';
 // }
 
 export async function packWorldmap() {
-    if (!fs.existsSync('data/pack/server/maps')) {
-        return;
+    const zipPath = 'data/pack/.cache/maps-server.zip';
+    if (!fs.existsSync(zipPath)) {
+        throw new Error(`${zipPath} is missing; pack maps before building the worldmap`);
     }
 
     FloType.load('data/pack');
     LocType.load('data/pack');
     NpcType.load('data/pack');
+
+    const serverStore = openArtifactStore('maps-server');
 
     // ---
 
@@ -44,7 +49,7 @@ export async function packWorldmap() {
 
     const underlay = Packet.alloc(20_000_000);
     const overlay = Packet.alloc(20_000_000);
-    const loc = Packet.alloc(5);
+    const loc = Packet.alloc(20_000_000);
     const obj = Packet.alloc(5);
     const npc = Packet.alloc(5);
     const multi = Packet.alloc(5);
@@ -101,24 +106,34 @@ export async function packWorldmap() {
     }
 
     // easiest solution for the time being
-    const multiway = fs.readFileSync(`${Environment.BUILD_SRC_DIR}/maps/multiway.csv`, 'ascii').replace(/\r/g, '').split('\n');
+    const multiway = fs.readFileSync(`${Environment.build.srcDir}/maps/multiway.csv`, 'ascii').split(/\r?\n/);
     const multimap = processCsv(multiway, 'multiway');
 
-    const free2play = fs.readFileSync(`${Environment.BUILD_SRC_DIR}/maps/free2play.csv`, 'ascii').replace(/\r/g, '').split('\n');
+    const free2play = fs.readFileSync(`${Environment.build.srcDir}/maps/free2play.csv`, 'ascii').split(/\r?\n/);
     const freemap = processCsv(free2play, 'free');
 
-    const ignoreraw = fs.readFileSync(`${Environment.BUILD_SRC_DIR}/maps/ignore.csv`, 'ascii').replace(/\r/g, '').split('\n');
+    const ignoreraw = fs.readFileSync(`${Environment.build.srcDir}/maps/ignore.csv`, 'ascii').split(/\r?\n/);
     const ignoremap = processCsv(ignoreraw, 'ignore');
 
-    const maps: string[] = fs.readdirSync('data/pack/server/maps').filter((x: string): boolean => x[0] === 'm');
-    for (let index: number = 0; index < maps.length; index++) {
-        const [mx, mz] = maps[index]
+    for (let mapId = 0; mapId < MapPack.max; mapId++) {
+        const mapName = MapPack.getById(mapId);
+        if (!mapName.startsWith('m') || !serverStore.has(mapName)) {
+            continue;
+        }
+
+        const [mx, mz] = mapName
             .substring(1)
             .split('_')
             .map((x: string) => parseInt(x));
 
         if (ignoremap.has(CoordGrid.packCoord(0, mx << 6, mz << 6))) {
             continue;
+        }
+
+        let level = 0;
+        if (mx == 33 && mz >= 71 && mz <= 73) {
+            // exception for underground pass
+            level = 1;
         }
 
         // ----
@@ -156,7 +171,11 @@ export async function packWorldmap() {
             }
         }
 
-        const landBuf = Packet.load(`data/pack/server/maps/m${mx}_${mz}`);
+        const landData = serverStore.read(mapName);
+        if (!landData) {
+            continue;
+        }
+        const landBuf = new Packet(landData);
         for (let level: number = 0; level < 4; level++) {
             for (let x: number = 0; x < 64; x++) {
                 for (let z: number = 0; z < 64; z++) {
@@ -191,7 +210,7 @@ export async function packWorldmap() {
         for (let x: number = 0; x < 64; x++) {
             for (let z: number = 0; z < 64; z++) {
                 const bridged: boolean = (flags[1][x][z] & 0x2) === 2;
-                const actualLevel = bridged ? 1 : 0;
+                const actualLevel = (bridged ? 1 : 0) + level;
 
                 if (overlayIds[actualLevel][x][z] !== -1) {
                     overlay.p1(overlayIds[actualLevel][x][z]);
@@ -231,7 +250,11 @@ export async function packWorldmap() {
             }
         }
 
-        const locBuf = Packet.load(`data/pack/server/maps/l${mx}_${mz}`);
+        const locData = serverStore.read(`l${mx}_${mz}`);
+        if (!locData) {
+            continue;
+        }
+        const locBuf = new Packet(locData);
         let locId: number = -1;
         let locIdOffset: number = locBuf.gsmarts();
         while (locIdOffset !== 0) {
@@ -338,16 +361,16 @@ export async function packWorldmap() {
 
         for (let x = 0; x < 64; x++) {
             for (let z = 0; z < 64; z++) {
-                if (walls[0][x][z] !== -1) {
-                    loc.p1(walls[0][x][z]);
+                if (walls[level][x][z] !== -1) {
+                    loc.p1(walls[level][x][z]);
                 }
 
-                if (mapscenes[0][x][z] !== -1) {
-                    loc.p1(29 + mapscenes[0][x][z]);
+                if (mapscenes[level][x][z] !== -1) {
+                    loc.p1(29 + mapscenes[level][x][z]);
                 }
 
-                if (mapfunctions[0][x][z] !== -1) {
-                    loc.p1(160 + mapfunctions[0][x][z]);
+                if (mapfunctions[level][x][z] !== -1) {
+                    loc.p1(160 + mapfunctions[level][x][z]);
                 }
 
                 loc.p1(0);
@@ -369,7 +392,8 @@ export async function packWorldmap() {
             }
         }
 
-        const objBuf = Packet.load(`data/pack/server/maps/o${mx}_${mz}`);
+        const objData = serverStore.read(`o${mx}_${mz}`) ?? new Uint8Array();
+        const objBuf = new Packet(objData);
         if (objBuf.data.length > 0) {
             while (objBuf.available > 0) {
                 const pos = objBuf.g2();
@@ -390,7 +414,7 @@ export async function packWorldmap() {
 
             for (let x = 0; x < 64; x++) {
                 for (let z = 0; z < 64; z++) {
-                    obj.pbool(objs[0][x][z] !== -1);
+                    obj.pbool(objs[level][x][z] !== -1);
                 }
             }
         }
@@ -410,7 +434,8 @@ export async function packWorldmap() {
             }
         }
 
-        const npcBuf = Packet.load(`data/pack/server/maps/n${mx}_${mz}`);
+        const npcData = serverStore.read(`n${mx}_${mz}`) ?? new Uint8Array();
+        const npcBuf = new Packet(npcData);
         if (npcBuf.data.length > 0) {
             while (npcBuf.available > 0) {
                 const pos = npcBuf.g2();
@@ -434,7 +459,7 @@ export async function packWorldmap() {
 
             for (let x = 0; x < 64; x++) {
                 for (let z = 0; z < 64; z++) {
-                    npc.pbool(npcs[0][x][z] !== -1);
+                    npc.pbool(npcs[level][x][z] !== -1);
                 }
             }
         }
@@ -520,20 +545,6 @@ export async function packWorldmap() {
     // packWater(underlay, overlay, 47, 46);
     // packWater(underlay, overlay, 48, 45);
     // packWater(underlay, overlay, 48, 46);
-
-    jag.write('underlay.dat', underlay);
-
-    jag.write('overlay.dat', overlay);
-
-    jag.write('loc.dat', loc);
-
-    jag.write('obj.dat', obj);
-
-    jag.write('npc.dat', npc);
-
-    jag.write('multi.dat', multi);
-
-    jag.write('free.dat', free);
 
     const floorcol = Packet.alloc(1);
     floorcol.p2(FloType.configs.length);
@@ -627,7 +638,7 @@ export async function packWorldmap() {
         [0x00015407, 0x00440601], // debugname=dark_red overlay=true occlude=true rgb=0x2d0000
         [0x0390601d, 0x00514c6a], // debugname=grey_blue overlay=true occlude=true rgb=0x484757
         [0x00a04417, 0x00433f30], // debugname=viking_town_overlay overlay=true occlude=true rgb=0x544d37
-        [0x0090b814, 0x00625416], // debugname=viking_mud_overlay overlay=true occlude=true rgb=0x5e461c
+        [0x0090b814, 0x00625416] // debugname=viking_mud_overlay overlay=true occlude=true rgb=0x5e461c
     ];
 
     for (let i = 0; i < FloType.configs.length; i++) {
@@ -635,33 +646,30 @@ export async function packWorldmap() {
         floorcol.p4(refColors[i][1]);
     }
 
-    jag.write('floorcol.dat', floorcol);
-
     // ----
 
-    const index = Packet.alloc(1);
+    const index = Packet.alloc(2);
 
-    const mapscene = await convertImage(index, `${Environment.BUILD_SRC_DIR}/sprites`, 'mapscene');
-    jag.write('mapscene.dat', mapscene);
+    const mapscene = await convertImage(index, `${Environment.build.srcDir}/sprites`, 'mapscene');
+    const mapfunction = await convertImage(index, `${Environment.build.srcDir}/sprites`, 'mapfunction');
+    const b12 = await convertImage(index, `${Environment.build.srcDir}/fonts`, 'b12');
+    const mapdots = await convertImage(index, `${Environment.build.srcDir}/sprites`, 'mapdots');
 
-    const mapfunction = await convertImage(index, `${Environment.BUILD_SRC_DIR}/sprites`, 'mapfunction');
-    jag.write('mapfunction.dat', mapfunction);
-
-    const b12 = await convertImage(index, `${Environment.BUILD_SRC_DIR}/fonts`, 'b12');
-    jag.write('b12.dat', b12);
-
-    const mapdots = await convertImage(index, `${Environment.BUILD_SRC_DIR}/sprites`, 'mapdots');
-    jag.write('mapdots.dat', mapdots);
-
-    jag.write('index.dat', index);
+    const f11 = Packet.load(`${Environment.build.srcDir}/fonts/f11.fm`, true);
+    const f12 = Packet.load(`${Environment.build.srcDir}/fonts/f12.fm`, true);
+    const f14 = Packet.load(`${Environment.build.srcDir}/fonts/f14.fm`, true);
+    const f17 = Packet.load(`${Environment.build.srcDir}/fonts/f17.fm`, true);
+    const f19 = Packet.load(`${Environment.build.srcDir}/fonts/f19.fm`, true);
+    const f22 = Packet.load(`${Environment.build.srcDir}/fonts/f22.fm`, true);
+    const f26 = Packet.load(`${Environment.build.srcDir}/fonts/f26.fm`, true);
+    const f30 = Packet.load(`${Environment.build.srcDir}/fonts/f30.fm`, true);
 
     // ----
 
     const labels = Packet.alloc(1);
     const labelsSrc = fs
-        .readFileSync(`${Environment.BUILD_SRC_DIR}/maps/labels.txt`, 'ascii')
-        .replace(/\r/g, '')
-        .split('\n')
+        .readFileSync(`${Environment.build.srcDir}/maps/labels.txt`, 'ascii')
+        .split(/\r?\n/)
         .filter((x: string) => x.startsWith('='))
         .map((x: string) => x.substring(1).split(','));
 
@@ -674,11 +682,29 @@ export async function packWorldmap() {
         labels.p1(parseInt(type));
     }
 
-    jag.write('labels.dat', labels);
-
     // ----
 
+    jag.write('underlay.dat', underlay);
+    jag.write('overlay.dat', overlay);
+    jag.write('loc.dat', loc);
+    jag.write('obj.dat', obj);
+    jag.write('npc.dat', npc);
+    jag.write('multi.dat', multi);
+    jag.write('free.dat', free);
+    jag.write('floorcol.dat', floorcol);
+    jag.write('mapscene.dat', mapscene);
+    jag.write('mapfunction.dat', mapfunction);
+    jag.write('b12.dat', b12);
+    jag.write('f11.dat', f11);
+    jag.write('f12.dat', f12);
+    jag.write('f14.dat', f14);
+    jag.write('f17.dat', f17);
+    jag.write('f19.dat', f19);
+    jag.write('f22.dat', f22);
+    jag.write('f26.dat', f26);
+    jag.write('f30.dat', f30);
+    jag.write('mapdots.dat', mapdots);
+    jag.write('index.dat', index);
+    jag.write('labels.dat', labels);
     jag.save('data/pack/mapview/worldmap.jag');
 }
-
-await packWorldmap();
