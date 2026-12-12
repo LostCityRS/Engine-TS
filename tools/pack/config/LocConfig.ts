@@ -168,7 +168,7 @@ export function parseLocConfig(key: string, value: string): ConfigValue | null |
     }
 }
 
-export function packLocConfigs(configs: Map<string, ConfigLine[]>, modelFlags: number[]): { client: PackedData; server: PackedData } {
+export function packLocConfigs(configs: Map<string, ConfigLine[]>): { client: PackedData; server: PackedData } {
     const client: PackedData = new PackedData(LocPack.max);
     const server: PackedData = new PackedData(LocPack.max);
 
@@ -343,7 +343,6 @@ export function packLocConfigs(configs: Map<string, ConfigLine[]>, modelFlags: n
                 const modelId = ModelPack.getByName(srcModels[i]);
 
                 if (modelId !== -1) {
-                    modelFlags[modelId] |= 0x4;
                     models.push({ model: modelId, shape: LocShapeSuffix._8 });
                 }
 
@@ -355,7 +354,6 @@ export function packLocConfigs(configs: Map<string, ConfigLine[]>, modelFlags: n
 
                     const modelId = ModelPack.getByName(`${srcModels[i]}${LocShapeSuffix[shape]}`);
                     if (modelId !== -1) {
-                        modelFlags[modelId] |= 0x4;
                         models.push({ model: modelId, shape });
                     }
                 }
