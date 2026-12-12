@@ -1,8 +1,8 @@
 import { EntityLifeCycle } from '#/engine/entity/EntityLifeCycle.js';
 import World from '#/engine/World.js';
-import Linkable from '#/util/Linkable.js';
+import DoublyLinkable from '#/datastruct/DoublyLinkable.js';
 
-export default abstract class Entity extends Linkable {
+export default abstract class Entity extends DoublyLinkable {
     // constructor
     level: number;
     x: number;
@@ -34,7 +34,11 @@ export default abstract class Entity extends Linkable {
     }
 
     setLifeCycle(tick: number): void {
-        this.lifecycleTick = tick;
+        if (tick === -1) {
+            this.lifecycleTick = tick;
+        } else {
+            this.lifecycleTick = Math.max(1, tick);
+        }
         this.lastLifecycleTick = World.currentTick;
     }
 }

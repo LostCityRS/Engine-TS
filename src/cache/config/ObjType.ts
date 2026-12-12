@@ -10,7 +10,6 @@ import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import { printFatalError } from '#/util/Logger.js';
 
-
 export default class ObjType extends ConfigType {
     static configNames: Map<string, number> = new Map();
     static configs: ObjType[] = [];
@@ -57,10 +56,14 @@ export default class ObjType extends ConfigType {
                 config.tradeable = false;
             }
 
-            if (!Environment.NODE_MEMBERS && config.members) {
+            if (!Environment.node.members && config.members) {
                 config.tradeable = false;
-                config.op = null;
-                config.iop = null;
+                config.op = [null, null, 'Take', null, null];
+                config.iop = [null, null, null, null, 'Drop'];
+
+                // "Yeah, turns out some of the devs didn't realise that their 'category' triggers would be auto-ignored on F2P."
+                // be warned this means category-triggered opheld5 (drop) scripts are skipped on f2p...
+                config.category = -1;
 
                 config.params.forEach((_, key): void => {
                     if (ParamType.get(key)?.autodisable) {
@@ -144,14 +147,14 @@ export default class ObjType extends ConfigType {
     stackable = false;
     cost = 1;
     members = false;
-    op: (string | null)[] | null = null;
-    iop: (string | null)[] | null = null;
+    op: (string | null)[] = [null, null, 'Take', null, null];
+    iop: (string | null)[] = [null, null, null, null, 'Drop'];
     manwear = -1;
     manwear2 = -1;
-    manwearOffsetY = 0;
+    manwearOffset = 0;
     womanwear = -1;
     womanwear2 = -1;
-    womanwearOffsetY = 0;
+    womanwearOffset = 0;
     manwear3 = -1;
     womanwear3 = -1;
     manhead = -1;
@@ -214,25 +217,19 @@ export default class ObjType extends ConfigType {
             this.members = true;
         } else if (code === 23) {
             this.manwear = dat.g2();
-            this.manwearOffsetY = dat.g1b();
+            this.manwearOffset = dat.g1b();
         } else if (code === 24) {
             this.manwear2 = dat.g2();
         } else if (code === 25) {
             this.womanwear = dat.g2();
-            this.womanwearOffsetY = dat.g1b();
+            this.womanwearOffset = dat.g1b();
         } else if (code === 26) {
             this.womanwear2 = dat.g2();
         } else if (code === 27) {
             this.wearpos3 = dat.g1();
         } else if (code >= 30 && code < 35) {
-            if (!this.op) {
-                this.op = new Array(5).fill(null);
-            }
             this.op[code - 30] = dat.gjstr();
         } else if (code >= 35 && code < 40) {
-            if (!this.iop) {
-                this.iop = new Array(5).fill(null);
-            }
             this.iop[code - 35] = dat.gjstr();
         } else if (code === 40) {
             const count = dat.g1();

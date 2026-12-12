@@ -2,7 +2,7 @@ import { ScriptOpcode } from '#/engine/script/ScriptOpcode.js';
 import { CommandHandlers } from '#/engine/script/ScriptRunner.js';
 import JavaRandom from '#/util/JavaRandom.js';
 import { bitcount, clearBitRange, MASK, setBitRange } from '#/util/Numbers.js';
-import Trig from 'src/util/Trig.js';
+import Trig from '#/util/Trig.js';
 
 const NumberOps: CommandHandlers = {
     [ScriptOpcode.ADD]: state => {
@@ -30,13 +30,13 @@ const NumberOps: CommandHandlers = {
     },
 
     [ScriptOpcode.RANDOM]: state => {
-        const a = Math.max(0, state.popInt());
-        state.pushInt(JavaRandom.nextInt(a));
+        const n = state.popInt();
+        state.pushInt(JavaRandom.nextDouble() * n);
     },
 
     [ScriptOpcode.RANDOMINC]: state => {
-        const a = Math.max(0, state.popInt());
-        state.pushInt(JavaRandom.nextInt(a + 1));
+        const n = state.popInt();
+        state.pushInt(JavaRandom.nextDouble() * (n + 1));
     },
 
     [ScriptOpcode.INTERPOLATE]: state => {
@@ -176,6 +176,16 @@ const NumberOps: CommandHandlers = {
 
     [ScriptOpcode.ABS]: state => {
         state.pushInt(Math.abs(state.popInt()));
+    },
+
+    [ScriptOpcode.DATE_MINUTES]: state => {
+        const currentMs = performance.timeOrigin + performance.now();
+        state.pushInt(Math.floor(currentMs / 60000));
+    },
+
+    [ScriptOpcode.DATE_RUNEDAY]: state => {
+        const currentMs = performance.timeOrigin + performance.now();
+        state.pushInt(Math.floor(currentMs / 86400000) - 11745);
     }
 };
 

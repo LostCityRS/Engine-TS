@@ -1,3 +1,5 @@
+import EventTrackingDecoder from '#/network/game/client/codec/EventTrackingDecoder.js';
+import EventTrackingHandler from '#/network/game/client/handler/EventTrackingHandler.js';
 import ClientGameProt from '#/network/game/client/ClientGameProt.js';
 import ClientGameMessageDecoder from '#/network/game/client/ClientGameMessageDecoder.js';
 import ClientGameMessageHandler from '#/network/game/client/ClientGameMessageHandler.js';
@@ -6,12 +8,11 @@ import ClientGameMessage from '#/network/game/client/ClientGameMessage.js';
 import ChatSetModeDecoder from '#/network/game/client/codec/ChatSetModeDecoder.js';
 import ClientCheatDecoder from '#/network/game/client/codec/ClientCheatDecoder.js';
 import CloseModalDecoder from '#/network/game/client/codec/CloseModalDecoder.js';
-import EventTrackingDecoder from '#/network/game/client/codec/EventTrackingDecoder.js';
 import FriendListAddDecoder from '#/network/game/client/codec/FriendListAddDecoder.js';
 import FriendListDelDecoder from '#/network/game/client/codec/FriendListDelDecoder.js';
 import IdleTimerDecoder from '#/network/game/client/codec/IdleTimerDecoder.js';
 import IfButtonDecoder from '#/network/game/client/codec/IfButtonDecoder.js';
-import IfPlayerDesignDecoder from '#/network/game/client/codec/IfPlayerDesignDecoder.js';
+import IdkSaveDesignDecoder from '#/network/game/client/codec/IdkSaveDesignDecoder.js';
 import IgnoreListAddDecoder from '#/network/game/client/codec/IgnoreListAddDecoder.js';
 import IgnoreListDelDecoder from '#/network/game/client/codec/IgnoreListDelDecoder.js';
 import InvButtonDDecoder from '#/network/game/client/codec/InvButtonDDecoder.js';
@@ -37,16 +38,15 @@ import OpPlayerUDecoder from '#/network/game/client/codec/OpPlayerUDecoder.js';
 import ReportAbuseDecoder from '#/network/game/client/codec/ReportAbuseDecoder.js';
 import ResumePauseButtonDecoder from '#/network/game/client/codec/ResumePauseButtonDecoder.js';
 import ResumePCountDialogDecoder from '#/network/game/client/codec/ResumePCountDialogDecoder.js';
-import TutorialClickSideDecoder from '#/network/game/client/codec/TutorialClickSideDecoder.js';
+import TutClickSideDecoder from '#/network/game/client/codec/TutClickSideDecoder.js';
 import ChatSetModeHandler from '#/network/game/client/handler/ChatSetModeHandler.js';
 import ClientCheatHandler from '#/network/game/client/handler/ClientCheatHandler.js';
 import CloseModalHandler from '#/network/game/client/handler/CloseModalHandler.js';
-import EventTrackingHandler from '#/network/game/client/handler/EventTrackingHandler.js';
 import FriendListAddHandler from '#/network/game/client/handler/FriendListAddHandler.js';
 import FriendListDelHandler from '#/network/game/client/handler/FriendListDelHandler.js';
 import IdleTimerHandler from '#/network/game/client/handler/IdleTimerHandler.js';
 import IfButtonHandler from '#/network/game/client/handler/IfButtonHandler.js';
-import IfPlayerDesignHandler from '#/network/game/client/handler/IfPlayerDesignHandler.js';
+import IdkSaveDesignHandler from '#/network/game/client/handler/IdkSaveDesignHandler.js';
 import IgnoreListAddHandler from '#/network/game/client/handler/IgnoreListAddHandler.js';
 import IgnoreListDelHandler from '#/network/game/client/handler/IgnoreListDelHandler.js';
 import InvButtonDHandler from '#/network/game/client/handler/InvButtonDHandler.js';
@@ -72,7 +72,7 @@ import OpPlayerUHandler from '#/network/game/client/handler/OpPlayerUHandler.js'
 import ReportAbuseHandler from '#/network/game/client/handler/ReportAbuseHandler.js';
 import ResumePauseButtonHandler from '#/network/game/client/handler/ResumePauseButtonHandler.js';
 import ResumePCountDialogHandler from '#/network/game/client/handler/ResumePCountDialogHandler.js';
-import TutorialClickSideHandler from '#/network/game/client/handler/TutorialClickSideHandler.js';
+import TutClickSideHandler from '#/network/game/client/handler/TutClickSideHandler.js';
 
 class ClientGameProtRepository {
     decoders: Map<number, ClientGameMessageDecoder<ClientGameMessage>> = new Map();
@@ -99,13 +99,14 @@ class ClientGameProtRepository {
     }
 
     constructor() {
+        this.bind(new EventTrackingDecoder(), new EventTrackingHandler());
         this.bind(new ClientCheatDecoder(), new ClientCheatHandler());
         this.bind(new CloseModalDecoder(), new CloseModalHandler());
         this.bind(new FriendListAddDecoder(), new FriendListAddHandler());
         this.bind(new FriendListDelDecoder(), new FriendListDelHandler());
         this.bind(new IdleTimerDecoder(), new IdleTimerHandler());
         this.bind(new IfButtonDecoder(), new IfButtonHandler());
-        this.bind(new IfPlayerDesignDecoder(), new IfPlayerDesignHandler());
+        this.bind(new IdkSaveDesignDecoder(), new IdkSaveDesignHandler());
         this.bind(new IgnoreListAddDecoder(), new IgnoreListAddHandler());
         this.bind(new IgnoreListDelDecoder(), new IgnoreListDelHandler());
         this.bind(new InvButtonDecoder(ClientGameProt.INV_BUTTON1, 1), new InvButtonHandler());
@@ -119,7 +120,6 @@ class ClientGameProtRepository {
         this.bind(new MoveClickDecoder(ClientGameProt.MOVE_GAMECLICK), new MoveClickHandler());
         this.bind(new MoveClickDecoder(ClientGameProt.MOVE_OPCLICK), new MoveClickHandler());
         this.bind(new MoveClickDecoder(ClientGameProt.MOVE_MINIMAPCLICK), new MoveClickHandler());
-        // this.bind(new NoTimeoutDecoder(), new NoTimeoutHandler());
         this.bind(new OpHeldDecoder(ClientGameProt.OPHELD1, 1), new OpHeldHandler());
         this.bind(new OpHeldDecoder(ClientGameProt.OPHELD2, 2), new OpHeldHandler());
         this.bind(new OpHeldDecoder(ClientGameProt.OPHELD3, 3), new OpHeldHandler());
@@ -156,9 +156,8 @@ class ClientGameProtRepository {
         this.bind(new OpPlayerUDecoder(), new OpPlayerUHandler());
         this.bind(new ResumePauseButtonDecoder(), new ResumePauseButtonHandler());
         this.bind(new ResumePCountDialogDecoder(), new ResumePCountDialogHandler());
-        this.bind(new TutorialClickSideDecoder(), new TutorialClickSideHandler());
+        this.bind(new TutClickSideDecoder(), new TutClickSideHandler());
         this.bind(new ChatSetModeDecoder(), new ChatSetModeHandler());
-        this.bind(new EventTrackingDecoder(), new EventTrackingHandler());
         this.bind(new ReportAbuseDecoder(), new ReportAbuseHandler());
     }
 }

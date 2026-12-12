@@ -1,7 +1,6 @@
 import Player from '#/engine/entity/Player.js';
 import ClientGameMessageHandler from '#/network/game/client/ClientGameMessageHandler.js';
 import EventTracking from '#/network/game/client/model/EventTracking.js';
-import Environment from '#/util/Environment.js';
 
 export default class EventTrackingHandler extends ClientGameMessageHandler<EventTracking> {
     handle(message: EventTracking, player: Player): boolean {
@@ -18,7 +17,7 @@ export default class EventTrackingHandler extends ClientGameMessageHandler<Event
         if (!player.input.shouldSubmitTrackingDetails()) {
             return true;
         }
-        if (player.input.recordedBlobsSizeTotal > Environment.NODE_LIMIT_BYTES_PER_TRACKING_SESSION) {
+        if (player.input.recordedBlobsSizeTotal > 50_000) {
             // An upper limit for the quantity of data used for a tracking session.
             // Prevents further parsing/storing of events.
             return false;

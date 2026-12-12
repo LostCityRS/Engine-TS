@@ -73,7 +73,7 @@ export default class ClientGameProt {
     static readonly RESUME_PAUSEBUTTON = new ClientGameProt(201, 239, 2); // NXT naming
     static readonly CLOSE_MODAL = new ClientGameProt(202, 245, 0); // NXT naming
     static readonly RESUME_P_COUNTDIALOG = new ClientGameProt(203, 241, 4); // NXT naming
-    static readonly TUTORIAL_CLICKSIDE = new ClientGameProt(204, 243, 1);
+    static readonly TUT_CLICKSIDE = new ClientGameProt(204, 243, 1);
 
     static readonly MOVE_OPCLICK = new ClientGameProt(242, 216, -1); // comes with OP packets, name based on other MOVE packets
     static readonly REPORT_ABUSE = new ClientGameProt(243, 205, 10);
@@ -81,7 +81,7 @@ export default class ClientGameProt {
     static readonly INV_BUTTOND = new ClientGameProt(245, 7, 7); // NXT has "IF_BUTTOND" but for our interface system, this makes more sense
     static readonly IGNORELIST_DEL = new ClientGameProt(246, 4, 8); // NXT naming
     static readonly IGNORELIST_ADD = new ClientGameProt(247, 20, 8); // NXT naming
-    static readonly IF_PLAYERDESIGN = new ClientGameProt(248, 150, 13);
+    static readonly IDK_SAVEDESIGN = new ClientGameProt(248, 150, 13);
     static readonly CHAT_SETMODE = new ClientGameProt(249, 8, 3); // NXT naming
     static readonly MESSAGE_PRIVATE = new ClientGameProt(250, 99, -1); // NXT naming
     static readonly FRIENDLIST_DEL = new ClientGameProt(251, 61, 8); // NXT naming

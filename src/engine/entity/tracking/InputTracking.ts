@@ -1,12 +1,9 @@
-import { NetworkPlayer } from '#/engine/entity/NetworkPlayer.js';
 import Player from '#/engine/entity/Player.js';
-import InputTrackingBlob from '#/engine/entity/tracking/InputTrackingBlob.js';
 import World from '#/engine/World.js';
 import EnableTracking from '#/network/game/server/model/EnableTracking.js';
 import FinishTracking from '#/network/game/server/model/FinishTracking.js';
 import { LoggerEventType } from '#/server/logger/LoggerEventType.js';
 import Environment from '#/util/Environment.js';
-
 
 export default class InputTracking {
     // How many ticks between tracking sessions
@@ -33,7 +30,7 @@ export default class InputTracking {
     endTrackingAt: number = this.nextScheduledTrackingEnd();
 
     // List of recorded input 'blobs'
-    recordedBlobs: InputTrackingBlob[] = [];
+    recordedBlobs: Uint8Array[] = [];
     // Number of bytes in total for all recorded blobs
     recordedBlobsSizeTotal: number = 0;
 
@@ -99,8 +96,8 @@ export default class InputTracking {
             return;
         }
         this.enabled = true;
-        this.startTrackingAt = World.currentTick;  // enabled immediately
-        this.endTrackingAt = this.nextScheduledTrackingEnd();  // at the next interval
+        this.startTrackingAt = World.currentTick; // enabled immediately
+        this.endTrackingAt = this.nextScheduledTrackingEnd(); // at the next interval
         // Notify the client
         this.player.write(new EnableTracking());
     }
@@ -110,8 +107,8 @@ export default class InputTracking {
             return;
         }
         this.enabled = false;
-        this.startTrackingAt = this.nextScheduledTrackingStart();  // at the next interval
-        this.endTrackingAt = World.currentTick;  // disabled immediately
+        this.startTrackingAt = this.nextScheduledTrackingStart(); // at the next interval
+        this.endTrackingAt = World.currentTick; // disabled immediately
         // wait up to an amount of time for the client to send us the last batch of data.
         this.waitingForRemainingData = true;
         this.player.write(new FinishTracking());
@@ -127,12 +124,12 @@ export default class InputTracking {
      * server. Activated by either the per-player flag, or global env.
      */
     shouldSubmitTrackingDetails(): boolean {
-        return this.player.submitInput || Environment.NODE_SUBMIT_INPUT;
+        return this.player.submitInput;
     }
 
     record(rawData: Uint8Array): void {
         this.recordedBlobsSizeTotal += rawData.length;
-        this.recordedBlobs.push(new InputTrackingBlob(rawData, this.recordedBlobs.length + 1, this.player.coord));
+        this.recordedBlobs.push(rawData);
     }
 
     /**
@@ -144,9 +141,9 @@ export default class InputTracking {
         if (this.hasSeenReport) {
             // Have events to be submitted
             if (this.shouldSubmitTrackingDetails()) {
-                World.submitInputTracking(this.player.username, this.player instanceof NetworkPlayer ? this.player.client.uuid : 'headless', this.recordedBlobs);
+                World.submitInputTracking(this.player, this.recordedBlobs[0]);
             }
-        } else if (!Environment.NODE_DEBUG) {
+        } else if (!Environment.node.debug) {
             // this means that:
             // 1: the player is trying to avoid afk timer.
             // 2: the player is on a very slow connection and the report packet never came in.
