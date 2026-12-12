@@ -23,7 +23,22 @@ import WSClientSocket from '#/server/ws/WSClientSocket.js';
 import Environment from '#/util/Environment.js';
 import { tryParseInt } from '#/util/TryParse.js';
 
+// empty = ignore forwarded headers, 'true' = trust any proxy, a number = trusted hop count, otherwise a comma-separated list of proxy IPs/CIDRs
+function resolveTrustProxy(value: string): boolean | number | string {
+    const trimmed = value.trim();
+    if (trimmed.length === 0 || trimmed === 'false') {
+        return false;
+    } else if (trimmed === 'true') {
+        return true;
+    } else if (/^\d+$/.test(trimmed)) {
+        return parseInt(trimmed, 10);
+    }
+
+    return trimmed;
+}
+
 const fastify = Fastify({
+    trustProxy: resolveTrustProxy(Environment.web.trustProxy)
     // logger: true
 });
 
@@ -70,7 +85,7 @@ fastify.route({
                     socket.terminate();
                 }
             },
-            req.socket.remoteAddress ?? 'unknown'
+            req.ip ?? 'unknown'
         );
 
         socket.on('message', (message: Buffer<ArrayBufferLike>) => {
