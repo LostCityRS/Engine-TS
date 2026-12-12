@@ -1,7 +1,8 @@
 import fs from 'fs';
 
-import { CollisionFlag, CollisionType, LocAngle, LocLayer } from '@2004scape/rsmod-pathfinder';
-import * as rsmod from '@2004scape/rsmod-pathfinder';
+import { unzipSync } from 'fflate';
+
+import rsmod, { CollisionFlag, CollisionType, LocAngle, LocLayer } from '#/engine/routefinder/index.js';
 
 import LocType from '#/cache/config/LocType.js';
 import NpcType from '#/cache/config/NpcType.js';
@@ -48,36 +49,54 @@ export default class GameMap {
     }
 
     init(): void {
-        if (!fs.existsSync(`${Environment.BUILD_SRC_DIR}/maps`)) {
+        if (!fs.existsSync(`${Environment.build.srcDir}/maps`)) {
             return;
         }
 
         printDebug('Loading game map');
 
-        if (fs.existsSync(`${Environment.BUILD_SRC_DIR}/maps/multiway.csv`)) {
-            this.loadCsvMap(this.multimap, fs.readFileSync(`${Environment.BUILD_SRC_DIR}/maps/multiway.csv`, 'ascii').split(/\r?\n/));
+        if (fs.existsSync(`${Environment.build.srcDir}/maps/multiway.csv`)) {
+            this.loadCsvMap(this.multimap, fs.readFileSync(`${Environment.build.srcDir}/maps/multiway.csv`, 'ascii').split(/\r?\n/));
         }
 
-        if (fs.existsSync(`${Environment.BUILD_SRC_DIR}/maps/free2play.csv`)) {
-            this.loadCsvMap(this.freemap, fs.readFileSync(`${Environment.BUILD_SRC_DIR}/maps/free2play.csv`, 'ascii').split(/\r?\n/));
+        if (fs.existsSync(`${Environment.build.srcDir}/maps/free2play.csv`)) {
+            this.loadCsvMap(this.freemap, fs.readFileSync(`${Environment.build.srcDir}/maps/free2play.csv`, 'ascii').split(/\r?\n/));
         }
 
-        const path: string = 'data/pack/server/maps/';
-        const maps: string[] = fs.readdirSync(path).filter(x => x[0] === 'm');
-        for (let index: number = 0; index < maps.length; index++) {
-            const [mx, mz] = maps[index].substring(1).split('_').map(Number);
-            const mapsquareX: number = mx << 6;
-            const mapsquareZ: number = mz << 6;
+        const zipPath = 'data/pack/.cache/maps-server.zip';
+        if (fs.existsSync(zipPath)) {
+            const mapEntries = unzipSync(fs.readFileSync(zipPath));
+            const maps: string[] = Object.keys(mapEntries).filter(name => name[0] === 'm');
+            for (let index: number = 0; index < maps.length; index++) {
+                const [mx, mz] = maps[index].substring(1).split('_').map(Number);
+                const mapsquareX: number = mx << 6;
+                const mapsquareZ: number = mz << 6;
 
-            this.loadNpcs(Packet.load(`${path}n${mx}_${mz}`), mapsquareX, mapsquareZ);
-            this.loadObjs(Packet.load(`${path}o${mx}_${mz}`), mapsquareX, mapsquareZ);
-            // collision
-            const lands: Int8Array = new Int8Array(GameMap.MAPSQUARE); // 4 * 64 * 64 size is guaranteed for lands
-            this.loadGround(lands, Packet.load(`${path}m${mx}_${mz}`), mapsquareX, mapsquareZ);
-            this.loadLocations(lands, Packet.load(`${path}l${mx}_${mz}`), mapsquareX, mapsquareZ);
+                this.loadNpcs(new Packet(mapEntries[`n${mx}_${mz}`] ?? new Uint8Array()), mapsquareX, mapsquareZ);
+                this.loadObjs(new Packet(mapEntries[`o${mx}_${mz}`] ?? new Uint8Array()), mapsquareX, mapsquareZ);
+                // collision
+                const lands: Int8Array = new Int8Array(GameMap.MAPSQUARE); // 4 * 64 * 64 size is guaranteed for lands
+                this.loadGround(lands, new Packet(mapEntries[`m${mx}_${mz}`]), mapsquareX, mapsquareZ);
+                this.loadLocations(lands, new Packet(mapEntries[`l${mx}_${mz}`]), mapsquareX, mapsquareZ);
+            }
+        } else {
+            const path: string = 'data/pack/server/maps/';
+            const maps: string[] = fs.readdirSync(path).filter(x => x[0] === 'm');
+            for (let index: number = 0; index < maps.length; index++) {
+                const [mx, mz] = maps[index].substring(1).split('_').map(Number);
+                const mapsquareX: number = mx << 6;
+                const mapsquareZ: number = mz << 6;
+
+                this.loadNpcs(Packet.load(`${path}n${mx}_${mz}`), mapsquareX, mapsquareZ);
+                this.loadObjs(Packet.load(`${path}o${mx}_${mz}`), mapsquareX, mapsquareZ);
+                // collision
+                const lands: Int8Array = new Int8Array(GameMap.MAPSQUARE); // 4 * 64 * 64 size is guaranteed for lands
+                this.loadGround(lands, Packet.load(`${path}m${mx}_${mz}`), mapsquareX, mapsquareZ);
+                this.loadLocations(lands, Packet.load(`${path}l${mx}_${mz}`), mapsquareX, mapsquareZ);
+            }
         }
 
-        printDebug(`${World.getTotalNpcs()}/${Environment.NODE_MAX_NPCS} static NPCs added`);
+        printDebug(`${World.getTotalNpcs()}/${Environment.runtime.maxNpcs} static NPCs added`);
     }
 
     isMulti(coord: number): boolean {
@@ -262,7 +281,9 @@ export default class GameMap {
                     changeLocCollision(shape, angle, type.blockrange, length, width, type.active, absoluteX, absoluteZ, actualLevel, true);
                 }
 
-                this.getZone(absoluteX, absoluteZ, actualLevel).addStaticLoc(new Loc(actualLevel, absoluteX, absoluteZ, width, length, EntityLifeCycle.RESPAWN, locId, shape, angle));
+                if (type.active) {
+                    this.getZone(absoluteX, absoluteZ, actualLevel).addStaticLoc(new Loc(actualLevel, absoluteX, absoluteZ, width, length, EntityLifeCycle.RESPAWN, locId, shape, angle));
+                }
             }
             locIdOffset = packet.gsmarts();
         }
@@ -328,12 +349,12 @@ export function changeLandCollision(x: number, z: number, level: number, add: bo
 export function changeLocCollision(shape: number, angle: number, blockrange: boolean, length: number, width: number, active: number, x: number, z: number, level: number, add: boolean): void {
     const locLayer: LocLayer = rsmod.locShapeLayer(shape);
     if (locLayer === LocLayer.WALL) {
-        rsmod.changeWall(x, z, level, angle, shape, blockrange, false, add);
+        rsmod.changeWall(x, z, level, angle, shape, blockrange, add);
     } else if (locLayer === LocLayer.GROUND) {
         if (angle === LocAngle.NORTH || angle === LocAngle.SOUTH) {
-            rsmod.changeLoc(x, z, level, length, width, blockrange, false, add);
+            rsmod.changeLoc(x, z, level, length, width, blockrange, add);
         } else {
-            rsmod.changeLoc(x, z, level, width, length, blockrange, false, add);
+            rsmod.changeLoc(x, z, level, width, length, blockrange, add);
         }
     } else if (locLayer === LocLayer.GROUND_DECOR) {
         if (active === 1) {
@@ -365,8 +386,20 @@ export function changeNpcCollision(size: number, x: number, z: number, level: nu
  * @param level The level pos.
  * @param add True if adding this collision. False if removing.
  */
-export function changePlayerCollision(size: number, x: number, z: number, level: number, add: boolean): void {
-    rsmod.changePlayer(x, z, level, size, add);
+export function changeBlockCollision(size: number, x: number, z: number, level: number, add: boolean): void {
+    rsmod.changeBlock(x, z, level, size, add);
+}
+
+/**
+ * Change player-occupancy collision at a specified Position.
+ * @param size The size square of this entity. (1x1, 2x2, etc).
+ * @param x The x pos.
+ * @param z The z pos.
+ * @param level The level pos.
+ * @param add True if adding this collision. False if removing.
+ */
+export function changePlayerOccCollision(size: number, x: number, z: number, level: number, add: boolean): void {
+    rsmod.changePlayerOcc(x, z, level, size, add);
 }
 
 /**
@@ -405,7 +438,7 @@ export function reachedObj(level: number, srcX: number, srcZ: number, destX: num
 }
 
 export function canTravel(level: number, x: number, z: number, offsetX: number, offsetZ: number, size: number, extraFlag: number, collision: CollisionType): boolean {
-    if (!Environment.NODE_MEMBERS && !World.gameMap.isFreeToPlay(x + offsetX, z + offsetZ)) {
+    if (!Environment.node.members && !World.gameMap.isFreeToPlay(x + offsetX, z + offsetZ)) {
         return false;
     }
     return rsmod.canTravel(level, x, z, offsetX, offsetZ, size, extraFlag, collision);
@@ -432,7 +465,7 @@ export function isLineOfSight(level: number, srcX: number, srcZ: number, destX: 
 }
 
 export function isApproached(level: number, srcX: number, srcZ: number, destX: number, destZ: number, srcWidth: number, srcHeight: number, destWidth: number, destHeight: number): boolean {
-    return rsmod.hasLineOfSight(level, srcX, srcZ, destX, destZ, srcWidth, srcHeight, destWidth, destHeight, CollisionFlag.PLAYER);
+    return rsmod.hasLineOfSight(level, srcX, srcZ, destX, destZ, srcWidth, srcHeight, destWidth, destHeight, CollisionFlag.BLOCK_NPC_AND_PLAYERS);
 }
 
 export function layerForLocShape(shape: number): LocLayer {

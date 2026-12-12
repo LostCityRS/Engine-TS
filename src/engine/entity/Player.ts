@@ -1,7 +1,5 @@
-import 'dotenv/config';
-
 import { PlayerInfoProt, Visibility } from '@2004scape/rsbuf';
-import { CollisionFlag, CollisionType } from '@2004scape/rsmod-pathfinder';
+import { CollisionFlag, CollisionType } from '#/engine/routefinder/index.js';
 
 import Component from '#/cache/config/Component.js';
 import FontType from '#/cache/config/FontType.js';
@@ -24,7 +22,6 @@ import { EntityTimer, PlayerTimerType } from '#/engine/entity/EntityTimer.js';
 import HeroPoints from '#/engine/entity/HeroPoints.js';
 import Loc from '#/engine/entity/Loc.js';
 import { ModalState } from '#/engine/entity/ModalState.js';
-import { AllowRepath } from './AllowRepath.js';
 import { MoveSpeed } from '#/engine/entity/MoveSpeed.js';
 import { MoveStrategy } from '#/engine/entity/MoveStrategy.js';
 import { isClientConnected } from '#/engine/entity/NetworkPlayer.js';
@@ -36,7 +33,7 @@ import { PlayerQueueRequest, PlayerQueueType, QueueType, ScriptArgument } from '
 import { PlayerStat, PlayerStatEnabled, PlayerStatFree, PlayerStatNameMap } from '#/engine/entity/PlayerStat.js';
 import InputTracking from '#/engine/entity/tracking/InputTracking.js';
 import { WealthEventParams } from '#/engine/entity/tracking/WealthEvent.js';
-import { changeNpcCollision, changePlayerCollision, findNaivePath, reachedEntity, reachedLoc, reachedObj } from '#/engine/GameMap.js';
+import { changeNpcCollision, changePlayerOccCollision, findNaivePath, reachedEntity, reachedLoc, reachedObj } from '#/engine/GameMap.js';
 import { Inventory, InventoryListener } from '#/engine/Inventory.js';
 import ScriptFile from '#/engine/script/ScriptFile.js';
 import ScriptPointer from '#/engine/script/ScriptPointer.js';
@@ -411,6 +408,7 @@ export default class Player extends PathingEntity {
     chatColour: number | null = null;
     chatEffect: number | null = null;
     chatRights: number | null = null;
+    npcId: number = -1;
 
     constructor(username: string, username37: bigint, hash64: bigint) {
         super(
@@ -420,8 +418,8 @@ export default class Player extends PathingEntity {
             1,
             1,
             EntityLifeCycle.FOREVER,
-            BlockWalk.NPC,
-            Environment.NODE_CLIENT_ROUTEFINDER ? MoveStrategy.NAIVE : MoveStrategy.SMART,
+            BlockWalk.PLAYER,
+            Environment.node.clientRoutefinder ? MoveStrategy.NAIVE : MoveStrategy.SMART,
             PlayerInfoProt.FACE_COORD,
             PlayerInfoProt.FACE_ENTITY
         );
@@ -504,7 +502,7 @@ export default class Player extends PathingEntity {
         this.write(new ChatFilterSettings(this.publicChat, this.privateChat, this.tradeDuel));
 
         // todo: exact order
-        if (Environment.FRIEND_SERVER) {
+        if (Environment.friend.enabled) {
             this.write(new FriendlistLoaded(1));
         } else {
             this.write(new FriendlistLoaded(2));
@@ -724,7 +722,7 @@ export default class Player extends PathingEntity {
     }
 
     blockWalkFlag(): CollisionFlag {
-        return CollisionFlag.PLAYER;
+        return CollisionFlag.BLOCK_NPC_AND_PLAYERS;
     }
 
     defaultMoveSpeed(): MoveSpeed {
@@ -1076,7 +1074,7 @@ export default class Player extends PathingEntity {
                 return;
             }
 
-            if (this.isLastWaypoint() && this.allowRepath === AllowRepath.BEFOREDEST) {
+            if (this.isLastWaypoint()) {
                 this.naivePathToTarget();
             }
         } else if (this.isLastWaypoint()) {
@@ -1121,7 +1119,7 @@ export default class Player extends PathingEntity {
         const opTrigger = this.getOpTrigger();
         const apTrigger = this.getApTrigger();
 
-        if (!Environment.NODE_PRODUCTION && !opTrigger && !apTrigger) {
+        if (!Environment.node.production && !opTrigger && !apTrigger) {
             let debugname = '_';
             if (this.target instanceof Npc) {
                 const type = NpcType.get(this.target.type);
@@ -1165,6 +1163,14 @@ export default class Player extends PathingEntity {
 
         const opTrigger = this.getOpTrigger();
         const apTrigger = this.getApTrigger();
+
+        if (
+            (this.targetOp === ServerTriggerType.APPLAYERU || this.targetOp === ServerTriggerType.APNPCU || this.targetOp === ServerTriggerType.APLOCU || this.targetOp === ServerTriggerType.APOBJU) &&
+            !this.getInventory(InvType.INV)?.hasAt(this.lastUseSlot, this.lastUseItem)
+        ) {
+            this.clearInteraction();
+            return false;
+        }
 
         // Run the opTrigger if it exists and Player is within range
         // allowOpScenery controls if Locs and Objs can be op'd
@@ -1263,7 +1269,7 @@ export default class Player extends PathingEntity {
                 return;
             }
 
-            if (Environment.NODE_CLIENT_ROUTEFINDER && !followOp) {
+            if (Environment.node.clientRoutefinder && !followOp) {
                 this.processWalktrigger();
             }
 
@@ -1390,6 +1396,12 @@ export default class Player extends PathingEntity {
         }
 
         for (let slot = 0; slot < 12; slot++) {
+            if (this.npcId != -1) {
+                stream.p2(-1);
+                stream.p2(this.npcId);
+                break;
+            }
+
             if (skippedSlots.indexOf(slot) !== -1) {
                 stream.p1(0);
                 continue;
@@ -1541,14 +1553,13 @@ export default class Player extends PathingEntity {
         container.removeAll();
     }
 
-    invAdd(inv: number, obj: number, count: number, assureFullInsertion: boolean = true): number {
+    invAdd(inv: number, obj: number, count: number): number {
         const container = this.getInventory(inv);
         if (!container) {
             throw new Error('invAdd: Invalid inventory type: ' + inv);
         }
 
-        const transaction = container.add(obj, count, -1, assureFullInsertion);
-        return transaction.completed;
+        return container.add(obj, count, -1);
     }
 
     invSet(inv: number, obj: number, count: number, slot: number) {
@@ -1575,8 +1586,7 @@ export default class Player extends PathingEntity {
             throw new Error('invDel: Invalid beginSlot: ' + beginSlot);
         }
 
-        const transaction = container.remove(obj, count, beginSlot);
-        return transaction.completed;
+        return container.remove(obj, count, beginSlot);
     }
 
     invDelSlot(inv: number, slot: number) {
@@ -1699,7 +1709,7 @@ export default class Player extends PathingEntity {
         this.invDelSlot(fromInv, fromSlot);
 
         return {
-            overflow: fromObj.count - this.invAdd(toInv, fromObj.id, fromObj.count, false),
+            overflow: fromObj.count - this.invAdd(toInv, fromObj.id, fromObj.count),
             fromObj: fromObj.id
         };
     }
@@ -1825,7 +1835,7 @@ export default class Player extends PathingEntity {
             return;
         }
 
-        const multi = allowMulti ? Environment.NODE_XPRATE : 1;
+        const multi = allowMulti ? Environment.node.xpRate : 1;
         this.stats[stat] += xp * multi;
 
         // cap to 200m, this is represented as "2 billion" because we use 32-bit signed integers and divide by 10 to give us a decimal point
@@ -1963,12 +1973,12 @@ export default class Player extends PathingEntity {
         // This doesn't actually cancel interactions, source: https://youtu.be/ARS7eO3_Z8U?si=OkYfjW0sVhkQmQ8y&t=293
         this.visibility = visibility;
         if (visibility === Visibility.DEFAULT) {
-            this.blockWalk = BlockWalk.NPC;
-            changeNpcCollision(this.width, this.x, this.z, this.level, true);
+            this.blockWalk = BlockWalk.PLAYER;
+            changePlayerOccCollision(this.width, this.x, this.z, this.level, true);
         } else {
             this.blockWalk = BlockWalk.NONE;
             changeNpcCollision(this.width, this.x, this.z, this.level, false);
-            changePlayerCollision(this.width, this.x, this.z, this.level, false);
+            changePlayerOccCollision(this.width, this.x, this.z, this.level, false);
         }
         this.messageGame(`vis: ${visibility}`);
     }
@@ -2103,6 +2113,7 @@ export default class Player extends PathingEntity {
     }
 
     exactMove(startX: number, startZ: number, endX: number, endZ: number, startCycle: number, endCycle: number, direction: number) {
+        this.teleport(endX, endZ, this.level);
         this.exactStartX = startX;
         this.exactStartZ = startZ;
         this.exactEndX = endX;
@@ -2111,13 +2122,6 @@ export default class Player extends PathingEntity {
         this.exactMoveEnd = endCycle;
         this.exactMoveFacing = direction;
         this.masks |= PlayerInfoProt.EXACT_MOVE;
-
-        // todo: interpolate over time? instant teleport? verify with true tile on osrs
-        this.x = endX;
-        this.z = endZ;
-        this.lastStepX = this.x - 1;
-        this.lastStepZ = this.z;
-        this.tele = true;
     }
 
     setTab(com: number, tab: number) {
@@ -2206,6 +2210,11 @@ export default class Player extends PathingEntity {
     executeScript(script: ScriptState, protect: boolean = false, force: boolean = false) {
         // printDebug('Executing', script.script.name);
 
+        // clear weakqueue here instead of later so weakqueues added by resumed script
+        // arent dropped in closeModal
+        if (script === this.activeScript && (this.modalState & ModalState.MAIN) === ModalState.NONE) {
+            this.weakQueue.clear();
+        }
         const state = this.runScript(script, protect, force);
         if (state === -1) {
             // printDebug('Script did not run', script.script.name, protect, this.protect);
@@ -2276,7 +2285,7 @@ export default class Player extends PathingEntity {
         const lastIp = 2130706433; // 127.0.0.1
         const daysSinceLogin: number = (Number(nextDate - lastDate) / (1000 * 60 * 60 * 24)) | 0;
         const daysSinceRecoveriesChanged = 201; // hide :)
-        const warnMembersInNonMembers: boolean = !Environment.NODE_MEMBERS && this.members;
+        const warnMembersInNonMembers: boolean = !Environment.node.members && this.members;
 
         this.write(new LastLoginInfo(lastIp, daysSinceLogin, daysSinceRecoveriesChanged, this.messageCount, warnMembersInNonMembers));
         this.lastLoginTime = nextDate;

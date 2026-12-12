@@ -17,6 +17,7 @@ import { ScriptOpcodeMap } from '#/engine/script/ScriptOpcode.js';
 import ScriptOpcodePointers from '#/engine/script/ScriptOpcodePointers.js';
 import Environment from '#/util/Environment.js';
 import VarBitType from '#/cache/config/VarBitType.js';
+import { readTextFile } from '#tools/pack/FsCache.js';
 import { loadDirExtFull } from '#tools/pack/Parse.js';
 
 class CompilerTypeInfo {
@@ -43,7 +44,7 @@ class CompilerTypeInfo {
             return pack;
         }
 
-        const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+        const lines = readTextFile(file).split(/\r?\n/);
         for (const line of lines) {
             if (!line.length || line.indexOf('=') === -1) {
                 continue;
@@ -104,8 +105,7 @@ class CompilerTypeInfo {
 }
 
 export function runServerCompiler() {
-    const allCommands = Array.from(ScriptOpcodeMap.entries())
-        .sort((a, b) => a[1] - b[1]);
+    const allCommands = Array.from(ScriptOpcodeMap.entries()).sort((a, b) => a[1] - b[1]);
     const commandInfo = new CompilerTypeInfo();
     for (let i = 0; i < allCommands.length; i++) {
         const [name, opcode] = allCommands[i];
@@ -141,13 +141,13 @@ export function runServerCompiler() {
             commandInfo.corrupt[opcode] = pointers.corrupt.join(',');
 
             if (pointers.corrupt2) {
-                commandInfo.corrupt[opcode] = pointers.corrupt2.join(',');
+                commandInfo.corrupt2[opcode] = pointers.corrupt2.join(',');
             }
         }
     }
 
     const allConstants: Record<string, string> = {};
-    loadDirExtFull(`${Environment.BUILD_SRC_DIR}/scripts`, '.constant', src => {
+    loadDirExtFull(`${Environment.build.srcDir}/scripts`, '.constant', src => {
         for (let i = 0; i < src.length; i++) {
             if (!src[i] || src[i].startsWith('//')) {
                 continue;
@@ -171,36 +171,36 @@ export function runServerCompiler() {
     const constantInfo = CompilerTypeInfo.loadRecords(allConstants);
 
     // load id mapping files
-    const npcInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/npc.pack`);
-    const objInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/obj.pack`);
-    const invInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/inv.pack`);
-    const seqInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/seq.pack`);
-    const idkInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/idk.pack`);
-    const spotanimInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/spotanim.pack`);
-    const locInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/loc.pack`);
-    const componentInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/interface.pack`);
+    const npcInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/npc.pack`);
+    const objInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/obj.pack`);
+    const invInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/inv.pack`);
+    const seqInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/seq.pack`);
+    const idkInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/idk.pack`);
+    const spotanimInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/spotanim.pack`);
+    const locInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/loc.pack`);
+    const componentInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/interface.pack`);
     const interfaceInfo = new CompilerTypeInfo();
     const overlayInfo = new CompilerTypeInfo();
-    const varpInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/varp.pack`);
-    const varbitInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/varbit.pack`);
-    const varnInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/varn.pack`);
-    const varsInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/vars.pack`);
-    const paramInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/param.pack`);
-    const structInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/struct.pack`);
-    const enumInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/enum.pack`);
-    const huntInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/hunt.pack`);
-    const mesanimInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/mesanim.pack`);
-    const synthInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/synth.pack`);
-    const categoryInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/category.pack`);
-    const runescriptInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/script.pack`);
-    const dbtableInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/dbtable.pack`);
+    const varpInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/varp.pack`);
+    const varbitInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/varbit.pack`);
+    const varnInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/varn.pack`);
+    const varsInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/vars.pack`);
+    const paramInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/param.pack`);
+    const structInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/struct.pack`);
+    const enumInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/enum.pack`);
+    const huntInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/hunt.pack`);
+    const mesanimInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/mesanim.pack`);
+    const synthInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/synth.pack`);
+    const categoryInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/category.pack`);
+    const runescriptInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/script.pack`);
+    const dbtableInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/dbtable.pack`);
     const dbcolumnInfo = new CompilerTypeInfo();
-    const dbrowInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/dbrow.pack`);
-    const midiInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/midi.pack`);
+    const dbrowInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/dbrow.pack`);
+    const midiInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/midi.pack`);
 
     // load extra context for compiler
     InvType.load('data/pack');
-    const writeinvInfo = CompilerTypeInfo.load(`${Environment.BUILD_SRC_DIR}/pack/inv.pack`);
+    const writeinvInfo = CompilerTypeInfo.load(`${Environment.build.srcDir}/pack/inv.pack`);
     for (let id = 0; id <= writeinvInfo.max; id++) {
         if (typeof writeinvInfo.map[id] === 'undefined') {
             continue;
@@ -335,43 +335,44 @@ export function runServerCompiler() {
     ]);
 
     CompileServerScript({
+        sourcePaths: [`${Environment.build.srcDir}/scripts`],
         symbols: {
-            'command': commandInfo,
+            command: commandInfo,
 
-            'constant': constantInfo,
-            'npc': npcInfo,
-            'obj': objInfo,
-            'inv': invInfo,
-            'writeinv': writeinvInfo,
-            'seq': seqInfo,
-            'idk': idkInfo,
-            'spotanim': spotanimInfo,
-            'loc': locInfo,
-            'component': componentInfo,
-            'interface': interfaceInfo,
-            'overlayinterface': overlayInfo,
-            'varp': varpInfo,
-            'varbit': varbitInfo,
-            'varn': varnInfo,
-            'vars': varsInfo,
-            'param': paramInfo,
-            'struct': structInfo,
-            'enum': enumInfo,
-            'hunt': huntInfo,
-            'mesanim': mesanimInfo,
-            'synth': synthInfo,
-            'category': categoryInfo,
-            'runescript': runescriptInfo,
-            'dbtable': dbtableInfo,
-            'dbcolumn': dbcolumnInfo,
-            'dbrow': dbrowInfo,
-            'midi': midiInfo,
+            constant: constantInfo,
+            npc: npcInfo,
+            obj: objInfo,
+            inv: invInfo,
+            writeinv: writeinvInfo,
+            seq: seqInfo,
+            idk: idkInfo,
+            spotanim: spotanimInfo,
+            loc: locInfo,
+            component: componentInfo,
+            interface: interfaceInfo,
+            overlayinterface: overlayInfo,
+            varp: varpInfo,
+            varbit: varbitInfo,
+            varn: varnInfo,
+            vars: varsInfo,
+            param: paramInfo,
+            struct: structInfo,
+            enum: enumInfo,
+            hunt: huntInfo,
+            mesanim: mesanimInfo,
+            synth: synthInfo,
+            category: categoryInfo,
+            runescript: runescriptInfo,
+            dbtable: dbtableInfo,
+            dbcolumn: dbcolumnInfo,
+            dbrow: dbrowInfo,
+            midi: midiInfo,
 
-            'stat': statInfo,
-            'npc_stat': npcStatInfo,
-            'npc_mode': npcModeInfo,
-            'fontmetrics': fontmetricsInfo,
-            'locshape': locshapeInfo,
+            stat: statInfo,
+            npc_stat: npcStatInfo,
+            npc_mode: npcModeInfo,
+            fontmetrics: fontmetricsInfo,
+            locshape: locshapeInfo
         }
     });
 }

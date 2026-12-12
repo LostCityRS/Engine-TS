@@ -42,6 +42,7 @@ export default class TcpServer {
 
             s.on('close', () => {
                 client.state = -1;
+                OnDemand.onClientClosed(client);
 
                 if (client.player) {
                     client.player.addSessionLog(LoggerEventType.ENGINE, 'TCP socket closed');
@@ -66,6 +67,6 @@ export default class TcpServer {
             });
         });
 
-        this.tcp.listen(Environment.NODE_PORT, '0.0.0.0', () => {});
+        this.tcp.listen(Environment.node.port, '0.0.0.0', () => {});
     }
 }

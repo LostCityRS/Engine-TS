@@ -52,6 +52,7 @@ export const enum ScriptOpcode {
     MAP_INDOORS,
     MAP_LIVE,
     MAP_LOCADDUNSAFE, // official
+    MAP_LOC,
     MAP_MEMBERS, // official
     MAP_MULTIWAY, // official
     MAP_PLAYERCOUNT, // official, see giant dwarf cutscene
@@ -151,9 +152,11 @@ export const enum ScriptOpcode {
     P_PAUSEBUTTON, // official
     P_PREVENTLOGOUT,
     P_RUN, // todo: real command name?
+    P_TEMPRUN, // todo: real command name?
     P_STOPACTION, // official
     P_TELEJUMP, // official
     P_TELEPORT,
+    P_TRANSMOGRIFY, // official
     P_WALK, // official
     PLAYERMEMBER, // official
     PROJANIM_PL, // official
@@ -167,7 +170,7 @@ export const enum ScriptOpcode {
     SET_PLAYER_OP,
     SETGENDER,
     SETIDKIT,
-    SETSKINCOLOUR,
+    SETIDKCOLOUR,
     SETTIMER,
     SOFTTIMER, // official
     SOUND_SYNTH, // official, newspost
@@ -229,6 +232,7 @@ export const enum ScriptOpcode {
     NPC_HUNT,
     NPC_HUNTALL, // official
     NPC_INRANGE,
+    NPC_DESTINATION, // official
     NPC_NAME,
     NPC_PARAM, // official
     NPC_QUEUE, // official
@@ -421,6 +425,8 @@ export const enum ScriptOpcode {
     COS_DEG, // custom
     ATAN2_DEG, // custom
     ABS, // custom
+    DATE_MINUTES, // derived
+    DATE_RUNEDAY, // derived
 
     // Struct ops (4700-4799)
     STRUCT_PARAM = 4700,
@@ -442,7 +448,7 @@ export const enum ScriptOpcode {
     CONSOLE = 10000,
     ERROR,
     GETTIMESPENT, // custom: used to profile script execution (current duration)
-    TIMESPENT, // custom: used to profile script execution (record start time)
+    TIMESPENT // custom: used to profile script execution (record start time)
 }
 
 export const ScriptOpcodeMap: Map<string, number> = new Map([
@@ -497,6 +503,7 @@ export const ScriptOpcodeMap: Map<string, number> = new Map([
     ['MAP_INDOORS', ScriptOpcode.MAP_INDOORS],
     ['MAP_LIVE', ScriptOpcode.MAP_LIVE],
     ['MAP_LOCADDUNSAFE', ScriptOpcode.MAP_LOCADDUNSAFE],
+    ['MAP_LOC', ScriptOpcode.MAP_LOC],
     ['MAP_MEMBERS', ScriptOpcode.MAP_MEMBERS],
     ['MAP_MULTIWAY', ScriptOpcode.MAP_MULTIWAY],
     ['MAP_PLAYERCOUNT', ScriptOpcode.MAP_PLAYERCOUNT],
@@ -595,9 +602,11 @@ export const ScriptOpcodeMap: Map<string, number> = new Map([
     ['P_PAUSEBUTTON', ScriptOpcode.P_PAUSEBUTTON],
     ['P_PREVENTLOGOUT', ScriptOpcode.P_PREVENTLOGOUT],
     ['P_RUN', ScriptOpcode.P_RUN],
+    ['P_TEMPRUN', ScriptOpcode.P_TEMPRUN],
     ['P_STOPACTION', ScriptOpcode.P_STOPACTION],
     ['P_TELEJUMP', ScriptOpcode.P_TELEJUMP],
     ['P_TELEPORT', ScriptOpcode.P_TELEPORT],
+    ['P_TRANSMOGRIFY', ScriptOpcode.P_TRANSMOGRIFY],
     ['P_WALK', ScriptOpcode.P_WALK],
     ['PLAYERMEMBER', ScriptOpcode.PLAYERMEMBER],
     ['PROJANIM_NPC', ScriptOpcode.PROJANIM_NPC],
@@ -612,7 +621,7 @@ export const ScriptOpcodeMap: Map<string, number> = new Map([
     ['SET_PLAYER_OP', ScriptOpcode.SET_PLAYER_OP],
     ['SETGENDER', ScriptOpcode.SETGENDER],
     ['SETIDKIT', ScriptOpcode.SETIDKIT],
-    ['SETSKINCOLOUR', ScriptOpcode.SETSKINCOLOUR],
+    ['SETIDKCOLOUR', ScriptOpcode.SETIDKCOLOUR],
     ['SETTIMER', ScriptOpcode.SETTIMER],
     ['SOFTTIMER', ScriptOpcode.SOFTTIMER],
     ['SOUND_SYNTH', ScriptOpcode.SOUND_SYNTH],
@@ -678,6 +687,7 @@ export const ScriptOpcodeMap: Map<string, number> = new Map([
     ['NPC_HUNT', ScriptOpcode.NPC_HUNT],
     ['NPC_HUNTALL', ScriptOpcode.NPC_HUNTALL],
     ['NPC_INRANGE', ScriptOpcode.NPC_INRANGE],
+    ['NPC_DESTINATION', ScriptOpcode.NPC_DESTINATION],
     ['NPC_NAME', ScriptOpcode.NPC_NAME],
     ['NPC_PARAM', ScriptOpcode.NPC_PARAM],
     ['NPC_QUEUE', ScriptOpcode.NPC_QUEUE],
@@ -841,6 +851,8 @@ export const ScriptOpcodeMap: Map<string, number> = new Map([
     ['COS_DEG', ScriptOpcode.COS_DEG],
     ['ATAN2_DEG', ScriptOpcode.ATAN2_DEG],
     ['ABS', ScriptOpcode.ABS],
+    ['DATE_MINUTES', ScriptOpcode.DATE_MINUTES],
+    ['DATE_RUNEDAY', ScriptOpcode.DATE_RUNEDAY],
 
     ['STRUCT_PARAM', ScriptOpcode.STRUCT_PARAM],
 
@@ -859,9 +871,7 @@ export const ScriptOpcodeMap: Map<string, number> = new Map([
     ['CONSOLE', ScriptOpcode.CONSOLE],
     ['ERROR', ScriptOpcode.ERROR],
     ['GETTIMESPENT', ScriptOpcode.GETTIMESPENT],
-    ['TIMESPENT', ScriptOpcode.TIMESPENT],
+    ['TIMESPENT', ScriptOpcode.TIMESPENT]
 ]);
 
-export const ScriptOpcodeNameMap: Map<number, string> = new Map(
-    Array.from(ScriptOpcodeMap.entries()).map(([key, value]) => [value, key])
-);
+export const ScriptOpcodeNameMap: Map<number, string> = new Map(Array.from(ScriptOpcodeMap.entries()).map(([key, value]) => [value, key]));

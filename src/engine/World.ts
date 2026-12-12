@@ -47,11 +47,11 @@ import { NpcStat } from '#/engine/entity/NpcStat.js';
 import Obj from '#/engine/entity/Obj.js';
 import Player from '#/engine/entity/Player.js';
 import { PlayerLoading } from '#/engine/entity/PlayerLoading.js';
-import { EntityQueueState, PlayerQueueType } from '#/engine/entity/PlayerQueueRequest.js';
+import { PlayerQueueType } from '#/engine/entity/PlayerQueueRequest.js';
 import { PlayerStat } from '#/engine/entity/PlayerStat.js';
 import { SessionLog } from '#/engine/entity/tracking/SessionLog.js';
 import { WealthTransactionEvent, WealthEvent } from '#/engine/entity/tracking/WealthEvent.js';
-import GameMap, { changeLocCollision, changeNpcCollision, changePlayerCollision } from '#/engine/GameMap.js';
+import GameMap, { changeLocCollision, changeNpcCollision, changeBlockCollision, changePlayerOccCollision } from '#/engine/GameMap.js';
 import { Inventory } from '#/engine/Inventory.js';
 import ScriptPointer from '#/engine/script/ScriptPointer.js';
 import ScriptProvider from '#/engine/script/ScriptProvider.js';
@@ -100,6 +100,7 @@ import VarBitType from '#/cache/config/VarBitType.js';
 import FriendlistLoaded from '#/network/game/server/model/FriendlistLoaded.js';
 import HashTable from '#/datastruct/HashTable.js';
 import Midi from '#/cache/midi/Midi.js';
+import { WorldQueue } from '#/engine/WorldQueue.js';
 
 const priv = forge.pki.privateKeyFromPem(fs.readFileSync('data/config/private.pem', 'ascii'));
 
@@ -109,13 +110,13 @@ type LogoutRequest = {
 };
 
 class World {
-    private loginThread = new Worker('./src/server/login/LoginThread.ts');
-    private friendThread = new Worker('./src/server/friend/FriendThread.ts');
-    private loggerThread = new Worker('./src/server/logger/LoggerThread.ts');
+    private loginThread = new Worker(new URL('../server/login/LoginThread.ts', import.meta.url));
+    private friendThread = new Worker(new URL('../server/friend/FriendThread.ts', import.meta.url));
+    private loggerThread = new Worker(new URL('../server/logger/LoggerThread.ts', import.meta.url));
     private devThread: Worker | null = null;
 
-    private static readonly PLAYERS: number = Environment.NODE_MAX_PLAYERS;
-    private static readonly NPCS: number = Environment.NODE_MAX_NPCS;
+    private static readonly PLAYERS: number = 2047;
+    private static readonly NPCS: number = Environment.runtime.maxNpcs;
 
     private static readonly TICKRATE: number = 600; // ms (0.6s) - DO NOT CHANGE. This is only exposed for condensing time while testing long-running operations.
 
@@ -128,11 +129,11 @@ class World {
     private static readonly AFK_CHANCE1: number = 1 / (120 / 5); // 1/24 - 4% chance every 5 mins: avg 1 event every 2 hrs
     private static readonly AFK_CHANCE2: number = 1 / (60 / 5); // 1/12 - 8% chance every 5 mins: avg 1 event every 1 hr while "aggro zone" hasn't changed
 
-    private static readonly TIMEOUT_NO_CONNECTION: number = Environment.NODE_DEBUG_SOCKET ? 60000 : 50; // 30s with no connection (16 ticks in osrs)
-    private static readonly TIMEOUT_NO_RESPONSE: number = Environment.NODE_DEBUG_SOCKET ? 60000 : 100; // 60s without any response
+    private static readonly TIMEOUT_NO_CONNECTION: number = 50; // 30s with no connection (16 ticks in osrs)
+    private static readonly TIMEOUT_NO_RESPONSE: number = 100; // 60s without any response
 
     // the game/zones map
-    readonly gameMap: GameMap = new GameMap(Environment.NODE_MEMBERS);
+    readonly gameMap: GameMap = new GameMap(Environment.node.members);
 
     // shared inventories (shops)
     readonly invs: Set<Inventory> = new Set();
@@ -152,7 +153,7 @@ class World {
     // zones
     readonly zonesTracking: Set<Zone> = new Set();
     readonly locObjTracker: LinkList<LocObjEvent> = new LinkList();
-    readonly queue: LinkList<EntityQueueState> = new LinkList();
+    readonly queue: LinkList<WorldQueue> = new LinkList();
     readonly npcEventQueue: LinkList<NpcEventRequest> = new LinkList();
     readonly objDelayedQueue: LinkList<ObjDelayedRequest> = new LinkList();
 
@@ -204,6 +205,8 @@ class World {
     }
 
     reload(clearInvs: boolean = true): void {
+        OnDemand.reloadCache();
+
         VarPlayerType.load('data/pack');
         VarBitType.load('data/pack');
         ParamType.load('data/pack');
@@ -270,7 +273,7 @@ class World {
         Component.load('data/pack');
 
         const count = ScriptProvider.load('data/pack');
-        if (Environment.NODE_DEBUG) {
+        if (Environment.node.debug) {
             if (count === -1) {
                 this.broadcastMes('There was an issue while reloading scripts.');
             } else {
@@ -311,18 +314,18 @@ class World {
             });
         }, 2000);
 
-        if (!Environment.NODE_PRODUCTION) {
+        if (!Environment.node.production && Environment.build.liveReload) {
             this.createDevThread();
 
-            if (Environment.BUILD_STARTUP) {
+            if (Environment.build.startup) {
                 this.rebuild();
             }
         }
 
-        if (Environment.WEB_PORT === 80) {
+        if (Environment.web.port === 80) {
             printInfo(kleur.green().bold('World ready') + kleur.white().bold(': Visit http://localhost/rs2.cgi'));
         } else {
-            printInfo(kleur.green().bold('World ready') + kleur.white().bold(': Visit http://localhost:' + Environment.WEB_PORT + '/rs2.cgi'));
+            printInfo(kleur.green().bold('World ready') + kleur.white().bold(': Visit http://localhost:' + Environment.web.port + '/rs2.cgi'));
         }
 
         if (startCycle) {
@@ -472,7 +475,7 @@ class World {
             this.lastCycleStats[WorldStat.BANDWIDTH_OUT] = this.cycleStats[WorldStat.BANDWIDTH_OUT];
 
             // push stats to prometheus
-            if (Environment.NODE_PRODUCTION) {
+            if (Environment.node.production) {
                 trackPlayerCount.set(this.getTotalPlayers());
                 trackNpcCount.set(this.getTotalNpcs());
 
@@ -490,7 +493,7 @@ class World {
                 trackCycleBandwidthOutBytes.inc(this.cycleStats[WorldStat.BANDWIDTH_OUT]);
             }
 
-            if (Environment.NODE_DEBUG_PROFILE) {
+            if (Environment.node.debugProfile) {
                 printInfo(`tick ${this.currentTick}: ${this.cycleStats[WorldStat.CYCLE]}/${this.tickRate} ms, ${Math.trunc(process.memoryUsage().heapTotal / 1024 / 1024)} MB heap`);
                 printDebug(`${this.getTotalPlayers()}/${World.PLAYERS} players | ${this.getTotalNpcs()}/${World.NPCS} npcs | ${this.gameMap.getTotalZones()} zones | ${this.gameMap.getTotalLocs()} locs | ${this.gameMap.getTotalObjs()} objs`);
                 printDebug(
@@ -525,15 +528,13 @@ class World {
     }
 
     // - world queue
-    // - npc spawn scripts
     // - npc hunt
     private processWorld(): void {
         const start: number = Date.now();
 
         // - world queue
         for (const request of this.queue.all()) {
-            const delay = request.delay--;
-            if (delay > 0) {
+            if (this.currentTick < request.executionTick) {
                 continue;
             }
 
@@ -572,17 +573,19 @@ class World {
                 console.error(err);
             }
         }
-        // - npc ai_spawn scripts
-        // - npc hunt players if not busy
-        for (const npc of this.npcs) {
-            // Check if npc is alive
-            if (npc.isActive) {
-                // Hunts will process even if the npc is delayed during this portion
-                if (npc.huntMode !== -1 && rsbuf.getNpcObservers(npc.nid) > 0) {
-                    const hunt = HuntType.get(npc.huntMode);
 
-                    if (hunt && hunt.type === HuntModeType.PLAYER) {
-                        npc.huntAll(hunt);
+        // - npc hunt players if not busy
+        if (this.getTotalPlayers() > 0) {
+            for (const npc of this.npcs) {
+                // Check if npc is alive
+                if (npc.isActive) {
+                    // Hunts will process even if the npc is delayed during this portion
+                    if (npc.huntMode !== -1 && rsbuf.getNpcObservers(npc.nid) > 0) {
+                        const hunt = HuntType.get(npc.huntMode);
+
+                        if (hunt && hunt.type === HuntModeType.PLAYER) {
+                            npc.huntAll(hunt);
+                        }
                     }
                 }
             }
@@ -666,7 +669,7 @@ class World {
                 npc.turn();
             } catch (err) {
                 console.error(err);
-                this.removeNpc(npc, -1);
+                this.removeNpc(npc, 0);
             }
         }
         this.cycleStats[WorldStat.NPC] = Date.now() - start;
@@ -704,11 +707,16 @@ class World {
                 }
                 // - engine queue
                 player.processEngineQueue();
-                // Update target facing
+                // Face the interaction target -- both halves, the same tick the op set the target (the op ran
+                // in processClientsIn) and before processInteraction can clear it: the FACE_ENTITY mask, plus
+                // the serverside faceAngle toward a pathing target (for new observers).
                 player.setFaceEntity();
+                player.reorientEntity();
                 // - interactions
                 // - movement
                 player.processInteraction();
+                // After movement: face a loc/obj target if we walked over and held still (needs stepsTaken).
+                player.reorient();
 
                 // - run energy
                 player.updateEnergy();
@@ -821,7 +829,7 @@ class World {
                     }
 
                     if (isClientConnected(other)) {
-                        player.addSessionLog(LoggerEventType.MODERATOR, 'Logged to world ' + Environment.NODE_ID + ' replacing session', other.client.uuid);
+                        player.addSessionLog(LoggerEventType.MODERATOR, 'Logged to world ' + Environment.node.id + ' replacing session', other.client.uuid);
                         other.client.close();
                     }
 
@@ -901,15 +909,24 @@ class World {
 
                 const remote = player.client.remoteAddress;
                 if (remote.indexOf('.') !== -1) {
-                    // IPv4 - last octet determines the bucket
+                    // IPv4
                     const octets = remote.split('.');
-                    const bucket = (parseInt(octets[0]) << 24) | (parseInt(octets[1]) << 16) | (parseInt(octets[2]) << 8) | parseInt(octets[3]);
+                    const bucket = ((parseInt(octets[0]) << 24) | (parseInt(octets[1]) << 16) | (parseInt(octets[2]) << 8) | parseInt(octets[3])) >>> 0;
                     this.playerLoop.add(BigInt(bucket), player);
                 } else if (remote.indexOf(':') !== -1) {
-                    // IPv6 - site prefix determines the bucket
-                    const hextets = remote.split(':');
-                    const bucket = parseInt(hextets[2], 16) % 256;
-                    this.playerLoop.add(BigInt(bucket), player);
+                    // IPv6
+                    const hextets = remote.split('%', 1)[0].split(':');
+                    let omitted = 8 - hextets.filter(Boolean).length;
+                    let key = 0n;
+                    for (const hextet of hextets) {
+                        if (hextet) {
+                            key = (key << 16n) | BigInt(parseInt(hextet, 16));
+                        } else if (omitted) {
+                            key <<= BigInt(omitted * 16);
+                            omitted = 0;
+                        }
+                    }
+                    this.playerLoop.add(key, player);
                 }
             } else {
                 // 127.0.0.1
@@ -975,9 +992,13 @@ class World {
     // - convert npc movements
     // - compute npc info
     private processInfo(): void {
+        if (this.getTotalPlayers() === 0) {
+            return;
+        }
+
         // TODO: benchmark this?
         for (const player of this.playerLoop.all()) {
-            player.reorient();
+            // facing (reorientEntity/reorient) runs in the player's turn (processPlayers), not here.
             player.buildArea.rebuildNormal(); // set origin before compute player is why this is above.
 
             const appearance = player.masks & PlayerInfoProt.APPEARANCE ? player.generateAppearance() : (player.appearanceBuf ?? player.generateAppearance());
@@ -1030,7 +1051,7 @@ class World {
         }
 
         for (const npc of this.npcs) {
-            npc.reorient();
+            // facing (reorientEntity/reorient) runs in Npc.turn(), not here.
             rsbuf.computeNpc(
                 npc.x,
                 npc.level,
@@ -1132,7 +1153,7 @@ class World {
                     continue;
                 }
 
-                inv.update = false;
+                inv.resetTracking();
             }
         }
 
@@ -1143,7 +1164,7 @@ class World {
 
         // - reset invs (world)
         for (const inv of this.invs) {
-            inv.update = false;
+            inv.resetTracking();
 
             // Increase or Decrease shop stock
             const invType = InvType.get(inv.type);
@@ -1159,13 +1180,13 @@ class World {
                 }
                 // Item stock is under min
                 if (item.count < invType.stockcount[index] && tick % invType.stockrate[index] === 0) {
-                    inv.add(item.id, 1, index, true, false, false);
+                    inv.add(item.id, 1, index);
                     inv.update = true;
                     continue;
                 }
                 // Item stock is over min
                 if (item.count > invType.stockcount[index] && tick % invType.stockrate[index] === 0) {
-                    inv.remove(item.id, 1, index, true);
+                    inv.remove(item.id, 1, index);
                     inv.update = true;
                     continue;
                 }
@@ -1173,7 +1194,7 @@ class World {
                 // Item stock is not listed, such as general stores
                 // Tested on low and high player count worlds, ever 1 minute stock decreases.
                 if (invType.allstock && !invType.stockcount[index] && tick % World.INV_STOCKRATE === 0) {
-                    inv.remove(item.id, 1, index, true);
+                    inv.remove(item.id, 1, index);
                     inv.update = true;
                 }
             }
@@ -1225,7 +1246,7 @@ class World {
     }
 
     enqueueScript(script: ScriptState, delay: number = 0): void {
-        this.queue.addTail(new EntityQueueState(script, delay + 1));
+        this.queue.addTail(new WorldQueue(script, this.currentTick + delay + 1));
     }
 
     getInventory(inv: number): Inventory | null {
@@ -1263,7 +1284,7 @@ class World {
                 break;
             case BlockWalk.ALL:
                 changeNpcCollision(npc.width, npc.x, npc.z, npc.level, true);
-                changePlayerCollision(npc.width, npc.x, npc.z, npc.level, true);
+                changeBlockCollision(npc.width, npc.x, npc.z, npc.level, true);
                 break;
         }
 
@@ -1283,6 +1304,10 @@ class World {
     }
 
     removeNpc(npc: Npc, duration: number): void {
+        if (!npc.isActive) {
+            return;
+        }
+
         const zone = this.gameMap.getZone(npc.x, npc.z, npc.level);
         const adjustedDuration = this.scaleByPlayerCount(duration);
         zone.leave(npc);
@@ -1294,7 +1319,7 @@ class World {
                 break;
             case BlockWalk.ALL:
                 changeNpcCollision(npc.width, npc.x, npc.z, npc.level, false);
-                changePlayerCollision(npc.width, npc.x, npc.z, npc.level, false);
+                changeBlockCollision(npc.width, npc.x, npc.z, npc.level, false);
                 break;
         }
 
@@ -1588,6 +1613,7 @@ class World {
         delete this.players[player.slot];
         player.unlink();
         changeNpcCollision(player.width, player.x, player.z, player.level, false);
+        changePlayerOccCollision(player.width, player.x, player.z, player.level, false);
         player.cleanup();
 
         player.isActive = false;
@@ -1624,7 +1650,7 @@ class World {
             type: 'private_message',
             username: player.username,
             staffLvl: player.staffModLevel,
-            pmId: (Environment.NODE_ID << 24) + ((Math.random() * 0xff) << 16) + this.pmCount++,
+            pmId: (Environment.node.id << 24) + ((Math.random() * 0xff) << 16) + this.pmCount++,
             target: targetUsername37,
             message: message,
             coord: player.coord
@@ -1732,7 +1758,7 @@ class World {
     }
 
     private createDevThread() {
-        this.devThread = new Worker('./src/cache/DevThread.ts');
+        this.devThread = new Worker(new URL('../cache/DevThread.ts', import.meta.url));
 
         this.devThread.on('message', msg => {
             try {
@@ -1742,7 +1768,7 @@ class World {
                     if (msg.error) {
                         console.error(msg.error);
 
-                        this.broadcastMes(msg.error.replaceAll(`${Environment.BUILD_SRC_DIR}/scripts/`, ''));
+                        this.broadcastMes(msg.error.replaceAll(`${Environment.build.srcDir}/scripts/`, ''));
                         this.broadcastMes('Check the console for more information.');
                     }
                 } else if (msg.type === 'dev_progress') {
@@ -1900,7 +1926,7 @@ class World {
                     return;
                 }
 
-                if (!Environment.NODE_MEMBERS && !this.gameMap.isFreeToPlay(player.x, player.z)) {
+                if (!Environment.node.members && !this.gameMap.isFreeToPlay(player.x, player.z)) {
                     // in a p2p zone when logging into f2p
                     if (player.members) {
                         client.send(Uint8Array.from([17]));
@@ -2104,12 +2130,12 @@ class World {
         if (client.opcode === 14) {
             client.send(Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0]));
 
-            if (Environment.NODE_PRODUCTION && Environment.NODE_RATELIMIT_ADDRESS_LOGIN > 0) {
+            if (Environment.node.production && Environment.node.rateLimitAddressLogin > 0) {
                 const last = this.loginAddressAttempts.get(client.remoteAddress);
                 const attempts = last ? last + 1 : 1;
                 this.loginAddressAttempts.set(client.remoteAddress, attempts);
 
-                if (attempts >= Environment.NODE_RATELIMIT_ADDRESS_LOGIN) {
+                if (attempts >= Environment.node.rateLimitAddressLogin) {
                     // login attempts exceeded
                     client.send(Uint8Array.from([16]));
                     client.close();
@@ -2126,7 +2152,7 @@ class World {
             client.send(seed.data);
         } else if (client.opcode === 16 || client.opcode === 18) {
             const rev = World.loginBuf.g1();
-            if (rev !== Environment.ENGINE_REVISION) {
+            if (rev !== Environment.engine.revision) {
                 client.send(Uint8Array.from([6]));
                 client.close();
                 return;
@@ -2169,12 +2195,12 @@ class World {
             const username = World.loginBuf.gjstr();
             const password = World.loginBuf.gjstr();
 
-            if (Environment.NODE_PRODUCTION && Environment.NODE_RATELIMIT_DEVICE_LOGIN > 0) {
+            if (Environment.node.production && Environment.node.rateLimitDeviceLogin > 0) {
                 const last = this.loginDeviceAttempts.get(`${uid}@${client.remoteAddress}`);
                 const attempts = last ? last + 1 : 1;
                 this.loginDeviceAttempts.set(`${uid}@${client.remoteAddress}`, attempts);
 
-                if (attempts >= Environment.NODE_RATELIMIT_DEVICE_LOGIN) {
+                if (attempts >= Environment.node.rateLimitDeviceLogin) {
                     // login attempts exceeded
                     client.send(Uint8Array.from([16]));
                     client.close();
@@ -2194,7 +2220,7 @@ class World {
                 return;
             }
 
-            if (this.getTotalPlayers() > Environment.NODE_MAX_CONNECTED) {
+            if (this.getTotalPlayers() > Environment.node.maxConnected) {
                 client.send(Uint8Array.from([7]));
                 client.close();
                 return;
@@ -2243,7 +2269,7 @@ class World {
     }
 
     addWealthEvent(event: WealthEvent) {
-        if (filteredEventTypes.includes(event.event_type) && Math.abs(event.account_value) < Environment.NODE_MINIMUM_WEALTH_VALUE_EVENT) {
+        if (filteredEventTypes.includes(event.event_type) && Math.abs(event.account_value) < Environment.node.minimumWealthValueEvent) {
             return;
         }
 
