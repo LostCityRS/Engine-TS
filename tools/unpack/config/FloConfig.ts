@@ -1,7 +1,11 @@
 import { printWarning } from '#/util/Logger.js';
-import { FloPack, TexturePack } from '#tools/pack/PackFile.js';
 
 import { ConfigIdx } from './Common.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import Environment from '#/util/Environment.js';
+
+export const FloPack = new IdPack('flo', `${Environment.build.srcDir}/pack`).load();
+export const TexturePack = new IdPack('texture', `${Environment.build.srcDir}/pack`).load();
 
 export function unpackFloConfig(config: ConfigIdx, id: number): string[] {
     const { dat, pos, len } = config;

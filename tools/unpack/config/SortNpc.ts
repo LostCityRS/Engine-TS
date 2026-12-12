@@ -1,9 +1,9 @@
+import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
 
 import Environment from '#/util/Environment.js';
-import { writeFileIfChanged } from '#tools/pack/FsCache.js';
-import { listFilesExt, loadFileFull } from '#tools/pack/Parse.js';
+import { listFilesExt, stripComments } from '#tools/pack/core/Text.js';
 
 const SERVER_OPCODES: Record<string, number> = {
     category: 18,
@@ -105,7 +105,10 @@ export function sortNpcLines(lines: string[]): string {
 export function sortNpcFiles() {
     const files = listFilesExt(`${Environment.build.srcDir}/scripts`, '.npc');
     for (const file of files) {
-        writeFileIfChanged(file, sortNpcLines(loadFileFull(file)));
+        const sorted = sortNpcLines(stripComments(fs.readFileSync(file, 'utf8'), file));
+        if (fs.readFileSync(file, 'utf8') !== sorted) {
+            fs.writeFileSync(file, sorted);
+        }
     }
 }
 

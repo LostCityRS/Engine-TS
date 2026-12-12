@@ -4,10 +4,12 @@ import { modelsHaveTexture } from '#/cache/graphics/Model.js';
 import ColorConversion from '#/util/ColorConversion.js';
 import Environment from '#/util/Environment.js';
 import { printWarning } from '#/util/Logger.js';
-import { ModelPack, ObjPack, SeqPack, TexturePack } from '#tools/pack/PackFile.js';
 
 import { ConfigIdx } from './Common.js';
-import { listFilesExt } from '#tools/pack/Parse.js';
+import { listFilesExt } from '#tools/pack/core/Text.js';
+import { ModelPack } from './IdkConfig.js';
+import { ObjPack, SeqPack } from './SeqConfig.js';
+import { TexturePack } from './FloConfig.js';
 
 function renameModel(id: number, name: string) {
     const existingFiles = listFilesExt(`${Environment.build.srcDir}/models`, '.ob2');

@@ -5,13 +5,20 @@ import Jagfile from '#/io/Jagfile.js';
 import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import { printFatalError, printWarning } from '#/util/Logger.js';
-import { listFilesExt } from '#tools/pack/Parse.js';
-import { InterfacePack, ModelPack, ObjPack, SeqPack, VarbitPack, VarpPack } from '#tools/pack/PackFile.js';
+import { listFilesExt } from '#tools/pack/core/Text.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+
+const InterfacePack = new IdPack('interface', `${Environment.build.srcDir}/pack`).load();
+const ModelPack = new IdPack('model', `${Environment.build.srcDir}/pack`).load();
+const ObjPack = new IdPack('obj', `${Environment.build.srcDir}/pack`).load();
+const SeqPack = new IdPack('seq', `${Environment.build.srcDir}/pack`).load();
+const VarbitPack = new IdPack('varbit', `${Environment.build.srcDir}/pack`).load();
+const VarpPack = new IdPack('varp', `${Environment.build.srcDir}/pack`).load();
 
 function loadPackFiles() {
     for (const pack of [InterfacePack, ModelPack, ObjPack, SeqPack, VarbitPack, VarpPack]) {
         pack.clear();
-        pack.load(`${Environment.build.srcDir}/pack/${pack.type}.pack`);
+        pack.load();
     }
 }
 

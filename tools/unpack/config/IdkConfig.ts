@@ -4,10 +4,14 @@ import { modelsHaveTexture } from '#/cache/graphics/Model.js';
 import ColorConversion from '#/util/ColorConversion.js';
 import Environment from '#/util/Environment.js';
 import { printWarning } from '#/util/Logger.js';
-import { IdkPack, ModelPack, TexturePack } from '#tools/pack/PackFile.js';
 
 import { ConfigIdx } from './Common.js';
-import { listFilesExt } from '#tools/pack/Parse.js';
+import { listFilesExt } from '#tools/pack/core/Text.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import { TexturePack } from './FloConfig.js';
+
+export const IdkPack = new IdPack('idk', `${Environment.build.srcDir}/pack`).load();
+export const ModelPack = new IdPack('model', `${Environment.build.srcDir}/pack`).load();
 
 function renameModel(id: number, name: string) {
     const existingFiles = listFilesExt(`${Environment.build.srcDir}/models`, '.ob2');

@@ -1,7 +1,9 @@
 import fs from 'fs';
 
-import { SynthPack } from '#tools/pack/PackFile.js';
 import Environment from '#/util/Environment.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+
+const SynthPack = new IdPack('synth', `${Environment.build.srcDir}/pack`).load();
 
 const args = process.argv.slice(2);
 if (args.length < 2) {

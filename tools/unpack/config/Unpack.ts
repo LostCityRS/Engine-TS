@@ -4,26 +4,25 @@ import FileStream from '#/io/FileStream.js';
 import Jagfile from '#/io/Jagfile.js';
 import Packet from '#/io/Packet.js';
 import { printFatalError, printInfo } from '#/util/Logger.js';
-import { AnimPack, FloPack, IdkPack, LocPack, ModelPack, NpcPack, ObjPack, SeqPack, SpotAnimPack, TexturePack, VarbitPack, VarpPack } from '#tools/pack/PackFile.js';
 
 import { ConfigIdx } from './Common.js';
-import { unpackSeqConfig } from './SeqConfig.js';
+import { AnimPack, ObjPack, SeqPack, unpackSeqConfig } from './SeqConfig.js';
 import Environment from '#/util/Environment.js';
-import { unpackNpcConfig } from './NpcConfig.js';
-import { LocModels, LocShapeSuffix, unpackLocConfig, unpackLocModels } from './LocConfig.js';
+import { NpcPack, unpackNpcConfig } from './NpcConfig.js';
+import { LocModels, LocPack, LocShapeSuffix, unpackLocConfig, unpackLocModels } from './LocConfig.js';
 import { unpackObjConfig } from './ObjConfig.js';
-import { unpackIdkConfig } from './IdkConfig.js';
-import { unpackFloConfig } from './FloConfig.js';
-import { unpackVarpConfig } from './VarpConfig.js';
-import { unpackSpotAnimConfig } from './SpotAnimConfig.js';
+import { IdkPack, ModelPack, unpackIdkConfig } from './IdkConfig.js';
+import { FloPack, TexturePack, unpackFloConfig } from './FloConfig.js';
+import { VarpPack, unpackVarpConfig } from './VarpConfig.js';
+import { SpotAnimPack, unpackSpotAnimConfig } from './SpotAnimConfig.js';
 import Model from '#/cache/graphics/Model.js';
-import { listFilesExt } from '#tools/pack/Parse.js';
-import { unpackVarbitConfig } from '#tools/unpack/config/VarbitConfig.js';
+import { listFilesExt } from '#tools/pack/core/Text.js';
+import { VarbitPack, unpackVarbitConfig } from '#tools/unpack/config/VarbitConfig.js';
 
 function loadPackFiles() {
     for (const pack of [AnimPack, FloPack, IdkPack, LocPack, ModelPack, NpcPack, ObjPack, SeqPack, SpotAnimPack, TexturePack, VarpPack, VarbitPack]) {
         pack.clear();
-        pack.load(`${Environment.build.srcDir}/pack/${pack.type}.pack`);
+        pack.load();
     }
 }
 

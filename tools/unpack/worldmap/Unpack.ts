@@ -1,6 +1,9 @@
 import FloType from '#/cache/config/FloType.js';
 import Jagfile from '#/io/Jagfile.js';
-import { TexturePack } from '#tools/pack/PackFile.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import Environment from '#/util/Environment.js';
+
+const TexturePack = new IdPack('texture', `${Environment.build.srcDir}/pack`).load();
 
 FloType.load('data/pack');
 

@@ -1,7 +1,10 @@
 import { printWarning } from '#/util/Logger.js';
-import { VarpPack } from '#tools/pack/PackFile.js';
 
 import { ConfigIdx } from './Common.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import Environment from '#/util/Environment.js';
+
+export const VarpPack = new IdPack('varp', `${Environment.build.srcDir}/pack`).load();
 
 export function unpackVarpConfig(config: ConfigIdx, id: number): string[] {
     const { dat, pos, len } = config;

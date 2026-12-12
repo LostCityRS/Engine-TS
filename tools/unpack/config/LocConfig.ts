@@ -1,9 +1,16 @@
 import { modelsHaveTexture } from '#/cache/graphics/Model.js';
 import ColorConversion from '#/util/ColorConversion.js';
 import { printFatalError, printWarning } from '#/util/Logger.js';
-import { LocPack, ModelPack, SeqPack, TexturePack, VarbitPack } from '#tools/pack/PackFile.js';
 
 import { ConfigIdx } from './Common.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import Environment from '#/util/Environment.js';
+import { ModelPack } from './IdkConfig.js';
+import { SeqPack } from './SeqConfig.js';
+import { TexturePack } from './FloConfig.js';
+import { VarbitPack } from './VarbitConfig.js';
+
+export const LocPack = new IdPack('loc', `${Environment.build.srcDir}/pack`).load();
 
 function renameModel(id: number, shape: number) {
     let model = ModelPack.getById(id);

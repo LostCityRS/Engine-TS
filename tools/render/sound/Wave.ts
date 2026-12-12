@@ -4,7 +4,10 @@ import Packet from '#/io/Packet.js';
 import Tone from './Tone.js';
 
 import { TypedArray1d } from '#/util/Arrays.js';
-import { SynthPack } from '#tools/pack/PackFile.js';
+import Environment from '#/util/Environment.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+
+const SynthPack = new IdPack('synth', `${Environment.build.srcDir}/pack`).load();
 
 export default class JagFX {
     private static readonly synth: (JagFX | null)[] = new TypedArray1d(1000, null);

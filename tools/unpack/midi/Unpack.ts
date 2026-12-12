@@ -4,10 +4,12 @@ import path from 'path';
 import FileStream from '#/io/FileStream.js';
 import Environment from '#/util/Environment.js';
 import { printWarning } from '#/util/Logger.js';
-import { MidiPack } from '#tools/pack/PackFile.js';
 import Packet from '#/io/Packet.js';
 import Jagfile from '#/io/Jagfile.js';
-import { listFilesExt } from '#tools/pack/Parse.js';
+import { listFilesExt } from '#tools/pack/core/Text.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+
+const MidiPack = new IdPack('midi', `${Environment.build.srcDir}/pack`).load();
 
 if (!fs.existsSync(`${Environment.build.srcDir}/songs`)) {
     fs.mkdirSync(`${Environment.build.srcDir}/songs`, { recursive: true });
@@ -18,7 +20,7 @@ if (!fs.existsSync(`${Environment.build.srcDir}/jingles`)) {
 }
 
 MidiPack.clear();
-MidiPack.load(`${Environment.build.srcDir}/pack/midi.pack`);
+MidiPack.load();
 
 const existingFiles = [...listFilesExt(`${Environment.build.srcDir}/jingles`, '.mid'), ...listFilesExt(`${Environment.build.srcDir}/songs`, '.mid')];
 

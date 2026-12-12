@@ -1,10 +1,10 @@
 import fs from 'fs';
 
-import { PackFile } from '#tools/pack/PackFileBase.js';
+import IdPack from '#tools/pack/core/IdPack.js';
 import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 
-const newSynth = new PackFile('osrs-synth');
+const newSynth = new IdPack('osrs-synth', `${Environment.build.srcDir}/pack`).load();
 const newCrcs = new Map<number, string>();
 const newDuplicates = new Set<number>();
 const newDuplicateNames = new Map<number, string[]>();
@@ -38,7 +38,7 @@ for (const crc of newDuplicates) {
     newCrcs.delete(crc);
 }
 
-const oldSynth = new PackFile('synth');
+const oldSynth = new IdPack('synth', `${Environment.build.srcDir}/pack`).load();
 const oldCrcs = new Map<number, string>();
 const oldDuplicates = new Set<number>();
 const oldDuplicateNames = new Map<number, string[]>();

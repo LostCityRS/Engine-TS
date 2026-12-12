@@ -5,9 +5,11 @@ import Jagfile from '#/io/Jagfile.js';
 import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import FileStream from '#/io/FileStream.js';
-import { SynthPack } from '#tools/pack/PackFile.js';
-import { listFilesExt } from '#tools/pack/Parse.js';
+import { listFilesExt } from '#tools/pack/core/Text.js';
 import { printWarning } from '#/util/Logger.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+
+const SynthPack = new IdPack('synth', `${Environment.build.srcDir}/pack`).load();
 
 // let pack = '';
 
@@ -290,7 +292,7 @@ if (!fs.existsSync(`${Environment.build.srcDir}/synth`)) {
 }
 
 SynthPack.clear();
-SynthPack.load(`${Environment.build.srcDir}/pack/synth.pack`);
+SynthPack.load();
 
 Wave.unpack(soundsData);
 

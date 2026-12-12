@@ -1,5 +1,4 @@
 import Environment from '#/util/Environment.js';
-import { loadOrder, loadPack } from '#tools/pack/NameMap.js';
 import fs from 'fs';
 
 type Synth = {
@@ -30,8 +29,17 @@ function scanDirectory(dir: SynthDirectory, fullPath: string = '') {
 const tree = JSON.parse(fs.readFileSync('data/pack/synths.json', 'utf-8')) as SynthDirectory;
 scanDirectory(tree);
 
-const order = loadOrder(`${Environment.build.srcDir}/pack/synth.order`);
-const pack = loadPack(`${Environment.build.srcDir}/pack/synth.pack`);
+const orderPath = `${Environment.build.srcDir}/pack/synth.order`;
+const orderLines = fs.existsSync(orderPath) ? fs.readFileSync(orderPath, 'ascii').split(/\r?\n/) : [];
+const order = orderLines.filter(x => x).map(x => parseInt(x));
+
+const packPath = `${Environment.build.srcDir}/pack/synth.pack`;
+const packLines = fs.existsSync(packPath) ? fs.readFileSync(packPath, 'ascii').split(/\r?\n/) : [];
+const pack: string[] = [];
+for (const x of packLines.filter(x => x)) {
+    const [id, name] = x.split('=');
+    pack[id as unknown as number] = name;
+}
 
 fs.writeFileSync('data/pack/dir2.txt', '');
 for (const id of order) {

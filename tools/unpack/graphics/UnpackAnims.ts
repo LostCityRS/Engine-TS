@@ -4,12 +4,12 @@ import FileStream from '#/io/FileStream.js';
 import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import { printWarning } from '#/util/Logger.js';
-import { PackFile } from '#tools/pack/PackFileBase.js';
-import { AnimSetPack } from '#tools/pack/PackFile.js';
-import { listFilesExt } from '#tools/pack/Parse.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import { listFilesExt } from '#tools/pack/core/Text.js';
 
-export const BasePack = new PackFile('base');
-export const FramePack = new PackFile('anim');
+const AnimSetPack = new IdPack('animset', `${Environment.build.srcDir}/pack`).load();
+export const BasePack = new IdPack('base', `${Environment.build.srcDir}/pack`).load();
+export const FramePack = new IdPack('anim', `${Environment.build.srcDir}/pack`).load();
 
 const cache = new FileStream('data/unpack');
 

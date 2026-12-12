@@ -1,0 +1,22 @@
+import param from '#tools/pack/config/codecs/param.js';
+import dbtable from '#tools/pack/config/codecs/dbtable.js';
+import dbrow from '#tools/pack/config/codecs/dbrow.js';
+import enum_ from '#tools/pack/config/codecs/enum.js';
+import inv from '#tools/pack/config/codecs/inv.js';
+import mesanim from '#tools/pack/config/codecs/mesanim.js';
+import struct from '#tools/pack/config/codecs/struct.js';
+import seq from '#tools/pack/config/codecs/seq.js';
+import loc from '#tools/pack/config/codecs/loc.js';
+import flo from '#tools/pack/config/codecs/flo.js';
+import spotanim from '#tools/pack/config/codecs/spotanim.js';
+import npc from '#tools/pack/config/codecs/npc.js';
+import obj from '#tools/pack/config/codecs/obj.js';
+import idk from '#tools/pack/config/codecs/idk.js';
+import varp from '#tools/pack/config/codecs/varp.js';
+import varbit from '#tools/pack/config/codecs/varbit.js';
+import hunt from '#tools/pack/config/codecs/hunt.js';
+import varn from '#tools/pack/config/codecs/varn.js';
+import vars from '#tools/pack/config/codecs/vars.js';
+import { ConfigCodec } from '#tools/pack/config/Codec.js';
+
+export const CODECS: Record<string, ConfigCodec> = { param, dbtable, dbrow, enum: enum_, inv, mesanim, struct, seq, loc, flo, spotanim, npc, obj, idk, varp, varbit, hunt, varn, vars };

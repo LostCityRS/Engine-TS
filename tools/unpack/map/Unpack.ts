@@ -5,7 +5,9 @@ import Environment from '#/util/Environment.js';
 import { printFatalError, printWarning } from '#/util/Logger.js';
 import Packet from '#/io/Packet.js';
 import Jagfile from '#/io/Jagfile.js';
-import { MapPack } from '#tools/pack/PackFile.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+
+const MapPack = new IdPack('map', `${Environment.build.srcDir}/pack`).load();
 
 const cache = new FileStream('data/unpack', false, true);
 

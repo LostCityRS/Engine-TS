@@ -1,7 +1,12 @@
 import { printWarning } from '#/util/Logger.js';
-import { AnimPack, ObjPack, SeqPack } from '#tools/pack/PackFile.js';
 
 import { ConfigIdx } from './Common.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import Environment from '#/util/Environment.js';
+
+export const AnimPack = new IdPack('anim', `${Environment.build.srcDir}/pack`).load();
+export const ObjPack = new IdPack('obj', `${Environment.build.srcDir}/pack`).load();
+export const SeqPack = new IdPack('seq', `${Environment.build.srcDir}/pack`).load();
 
 export function unpackSeqConfig(config: ConfigIdx, id: number): string[] {
     const { dat, pos, len } = config;

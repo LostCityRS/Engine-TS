@@ -1,7 +1,11 @@
 import { printWarning } from '#/util/Logger.js';
-import { VarbitPack, VarpPack } from '#tools/pack/PackFile.js';
 
 import { ConfigIdx } from './Common.js';
+import IdPack from '#tools/pack/core/IdPack.js';
+import Environment from '#/util/Environment.js';
+import { VarpPack } from './VarpConfig.js';
+
+export const VarbitPack = new IdPack('varbit', `${Environment.build.srcDir}/pack`).load();
 
 export function unpackVarbitConfig(config: ConfigIdx, id: number): string[] {
     const { dat, pos, len } = config;
