@@ -9,7 +9,7 @@ export function parseSeqConfig(key: string, value: string): ConfigValue | null |
     ];
     // prettier-ignore
     const booleanKeys = [
-        'stretches'
+        'reachforward'
     ];
 
     if (stringKeys.includes(key)) {
@@ -154,7 +154,7 @@ export function packSeqConfigs(configs: Map<string, ConfigLine[]>): { client: Pa
                     for (let i = 0; i < labels.length; i++) {
                         client.p1(labels[i]);
                     }
-                } else if (key === 'stretches') {
+                } else if (key === 'reachforward') {
                     if (value === true) {
                         client.p1(4);
                     }

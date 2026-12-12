@@ -1,39 +1,24 @@
+import fs from 'fs';
 import path from 'path';
 
+import Environment from '#/util/Environment.js';
+import { listFiles } from '#tools/pack/FsCache.js';
+import { AnimPack, BasePack, ModelPack, shouldBuildFile, shouldBuildFileAny } from '#tools/pack/PackFile.js';
+import { printError } from '#/util/Logger.js';
 import Jagfile from '#/io/Jagfile.js';
 import Packet from '#/io/Packet.js';
-import Environment from '#/util/Environment.js';
-import { printError } from '#/util/Logger.js';
 import { loadOrder } from '#tools/pack/NameMap.js';
-import { AnimPack, BasePack, ModelPack, shouldBuildFile, shouldBuildFileAny } from '#tools/pack/PackFile.js';
-import { listFiles } from '#tools/pack/FsCache.js';
 
 export function packClientGraphics() {
-    if (!shouldBuildFile('tools/pack/graphics/pack.ts', 'data/pack/client/models') && !shouldBuildFileAny(`${Environment.BUILD_SRC_DIR}/models`, 'data/pack/client/models')) {
+    if (!shouldBuildFile('tools/pack/graphics/pack.ts', 'data/pack/client/models') && !shouldBuildFileAny(`${Environment.build.srcDir}/models`, 'data/pack/client/models')) {
         return;
     }
 
-    /* order:
-    'base_label.dat',  'ob_point1.dat',
-    'ob_point2.dat',   'ob_point3.dat',
-    'ob_point4.dat',   'ob_point5.dat',
-    'ob_head.dat',     'base_head.dat',
-    'frame_head.dat',  'frame_tran1.dat',
-    'frame_tran2.dat', 'ob_vertex1.dat',
-    'ob_vertex2.dat',  'frame_del.dat',
-    'base_type.dat',   'ob_face1.dat',
-    'ob_face2.dat',    'ob_face3.dat',
-    'ob_face4.dat',    'ob_face5.dat',
-    'ob_axis.dat'
-    */
+    const modelOrder = loadOrder(`${Environment.build.srcDir}/pack/model.order`);
+    const animOrder = loadOrder(`${Environment.build.srcDir}/pack/anim.order`);
+    const baseOrder = loadOrder(`${Environment.build.srcDir}/pack/base.order`);
 
-    const modelOrder = loadOrder(`${Environment.BUILD_SRC_DIR}/pack/model.order`);
-    const animOrder = loadOrder(`${Environment.BUILD_SRC_DIR}/pack/anim.order`);
-    const baseOrder = loadOrder(`${Environment.BUILD_SRC_DIR}/pack/base.order`);
-
-    const files = listFiles(`${Environment.BUILD_SRC_DIR}/models`);
-
-    // ----
+    const files = listFiles(`${Environment.build.srcDir}/models`);
 
     const base_head = Packet.alloc(5);
     const base_type = Packet.alloc(5);
@@ -79,18 +64,13 @@ export function packClientGraphics() {
             data.gdata(p_labelLength, 0, p_labelLength.length);
             base_label.pdata(p_labelLength, 0, p_labelLength.length);
         }
-
-        // base_head.save('dump/base_head.dat');
-        // base_type.save('dump/base_type.dat');
-        // base_label.save('dump/base_label.dat');
     }
-
-    // ----
 
     const frame_head = Packet.alloc(5);
     const frame_tran1 = Packet.alloc(5);
     const frame_tran2 = Packet.alloc(5);
     const frame_del = Packet.alloc(5);
+    const delays = new Uint8Array(AnimPack.max);
 
     {
         frame_head.p2(animOrder.length);
@@ -139,15 +119,9 @@ export function packClientGraphics() {
             frame_tran1.pdata(p_tran1Length, 0, p_tran1Length.length);
             frame_tran2.pdata(p_tran2Length, 0, p_tran2Length.length);
             frame_del.pdata(p_delLength, 0, p_delLength.length);
+            delays[id] = p_delLength[0];
         }
-
-        // frame_head.save('dump/frame_head.dat');
-        // frame_tran1.save('dump/frame_tran1.dat');
-        // frame_tran2.save('dump/frame_tran2.dat');
-        // frame_del.save('dump/frame_del.dat');
     }
-
-    // ----
 
     const ob_head = Packet.alloc(5);
     const ob_face1 = Packet.alloc(5);
@@ -269,26 +243,11 @@ export function packClientGraphics() {
             data.gdata(p_vertexZLength, 0, p_vertexZLength.length);
             ob_point4.pdata(p_vertexZLength, 0, p_vertexZLength.length);
         }
-
-        // ob_head.save('dump/ob_head.dat');
-        // ob_face1.save('dump/ob_face1.dat');
-        // ob_face2.save('dump/ob_face2.dat');
-        // ob_face3.save('dump/ob_face3.dat');
-        // ob_face4.save('dump/ob_face4.dat');
-        // ob_face5.save('dump/ob_face5.dat');
-        // ob_point1.save('dump/ob_point1.dat');
-        // ob_point2.save('dump/ob_point2.dat');
-        // ob_point3.save('dump/ob_point3.dat');
-        // ob_point4.save('dump/ob_point4.dat');
-        // ob_point5.save('dump/ob_point5.dat');
-        // ob_vertex1.save('dump/ob_vertex1.dat');
-        // ob_vertex2.save('dump/ob_vertex2.dat');
-        // ob_axis.save('dump/ob_axis.dat');
     }
 
-    // ----
+    fs.writeFileSync('data/pack/server/frame_del.dat', delays);
 
-    const jag = new Jagfile();
+    const jag = Jagfile.new();
 
     jag.write('base_label.dat', base_label);
     jag.write('ob_point1.dat', ob_point1);
@@ -313,6 +272,11 @@ export function packClientGraphics() {
     jag.write('ob_axis.dat', ob_axis);
 
     jag.save('data/pack/client/models');
+
+    const packed = fs.readFileSync('data/pack/client/models');
+    if (Environment.build.verify && !Packet.checkcrc(packed, 0, packed.length, -2000991154)) {
+        throw new Error('models checksum mismatch!\nYou can disable this safety check by setting BUILD_VERIFY=false');
+    }
 
     base_label.release();
     ob_point1.release();

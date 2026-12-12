@@ -1,6 +1,6 @@
 import fs from 'fs';
 
-import { LocShape } from '@2004scape/rsmod-pathfinder';
+import { LocShape } from '#/engine/routefinder/flags.js';
 
 import FloType from '#/cache/config/FloType.js';
 import LocType from '#/cache/config/LocType.js';
@@ -11,6 +11,8 @@ import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import { printWarning } from '#/util/Logger.js';
 import { convertImage } from '#tools/pack/PixPack.js';
+import { openArtifactStore } from '#tools/pack/ArtifactCache.js';
+import { listFilesExt } from '#tools/pack/Parse.js';
 
 function packWater(underlay: Packet, overlay: Packet, mx: number, mz: number) {
     underlay.p1(mx);
@@ -28,13 +30,16 @@ function packWater(underlay: Packet, overlay: Packet, mx: number, mz: number) {
 }
 
 export async function packWorldmap() {
-    if (!fs.existsSync('data/pack/server/maps')) {
-        return;
+    const zipPath = 'data/pack/.cache/maps-server.zip';
+    if (!fs.existsSync(zipPath)) {
+        throw new Error(`${zipPath} is missing; pack maps before building the worldmap`);
     }
 
     FloType.load('data/pack');
     LocType.load('data/pack');
     NpcType.load('data/pack');
+
+    const serverStore = openArtifactStore('maps-server');
 
     // ---
 
@@ -44,7 +49,7 @@ export async function packWorldmap() {
 
     const underlay = Packet.alloc(20_000_000);
     const overlay = Packet.alloc(20_000_000);
-    const loc = Packet.alloc(5);
+    const loc = Packet.alloc(20_000_000);
     const obj = Packet.alloc(5);
     const npc = Packet.alloc(5);
     const multi = Packet.alloc(5);
@@ -101,18 +106,22 @@ export async function packWorldmap() {
     }
 
     // easiest solution for the time being
-    const multiway = fs.readFileSync(`${Environment.BUILD_SRC_DIR}/maps/multiway.csv`, 'ascii').split(/\r?\n/);
+    const multiway = fs.readFileSync(`${Environment.build.srcDir}/maps/multiway.csv`, 'ascii').split(/\r?\n/);
     const multimap = processCsv(multiway, 'multiway');
 
-    const free2play = fs.readFileSync(`${Environment.BUILD_SRC_DIR}/maps/free2play.csv`, 'ascii').split(/\r?\n/);
+    const free2play = fs.readFileSync(`${Environment.build.srcDir}/maps/free2play.csv`, 'ascii').split(/\r?\n/);
     const freemap = processCsv(free2play, 'free');
 
-    const ignoreraw = fs.readFileSync(`${Environment.BUILD_SRC_DIR}/maps/ignore.csv`, 'ascii').split(/\r?\n/);
+    const ignoreraw = fs.readFileSync(`${Environment.build.srcDir}/maps/ignore.csv`, 'ascii').split(/\r?\n/);
     const ignoremap = processCsv(ignoreraw, 'ignore');
 
-    const maps: string[] = fs.readdirSync('data/pack/server/maps').filter((x: string): boolean => x[0] === 'm');
-    for (let index: number = 0; index < maps.length; index++) {
-        const [mx, mz] = maps[index]
+    for (const file of listFilesExt(`${Environment.build.srcDir}/maps`, '.jm2')) {
+        const mapName = file.substring(file.lastIndexOf('/') + 1, file.length - '.jm2'.length);
+        if (!mapName.startsWith('m') || !serverStore.has(mapName)) {
+            continue;
+        }
+
+        const [mx, mz] = mapName
             .substring(1)
             .split('_')
             .map((x: string) => parseInt(x));
@@ -162,7 +171,11 @@ export async function packWorldmap() {
             }
         }
 
-        const landBuf = Packet.load(`data/pack/server/maps/m${mx}_${mz}`);
+        const landData = serverStore.read(mapName);
+        if (!landData) {
+            continue;
+        }
+        const landBuf = new Packet(landData);
         for (let level: number = 0; level < 4; level++) {
             for (let x: number = 0; x < 64; x++) {
                 for (let z: number = 0; z < 64; z++) {
@@ -237,7 +250,11 @@ export async function packWorldmap() {
             }
         }
 
-        const locBuf = Packet.load(`data/pack/server/maps/l${mx}_${mz}`);
+        const locData = serverStore.read(`l${mx}_${mz}`);
+        if (!locData) {
+            continue;
+        }
+        const locBuf = new Packet(locData);
         let locId: number = -1;
         let locIdOffset: number = locBuf.gsmarts();
         while (locIdOffset !== 0) {
@@ -375,7 +392,8 @@ export async function packWorldmap() {
             }
         }
 
-        const objBuf = Packet.load(`data/pack/server/maps/o${mx}_${mz}`);
+        const objData = serverStore.read(`o${mx}_${mz}`) ?? new Uint8Array();
+        const objBuf = new Packet(objData);
         if (objBuf.data.length > 0) {
             while (objBuf.available > 0) {
                 const pos = objBuf.g2();
@@ -416,7 +434,8 @@ export async function packWorldmap() {
             }
         }
 
-        const npcBuf = Packet.load(`data/pack/server/maps/n${mx}_${mz}`);
+        const npcData = serverStore.read(`n${mx}_${mz}`) ?? new Uint8Array();
+        const npcBuf = new Packet(npcData);
         if (npcBuf.data.length > 0) {
             while (npcBuf.available > 0) {
                 const pos = npcBuf.g2();
@@ -619,26 +638,26 @@ export async function packWorldmap() {
 
     // ----
 
-    const index = Packet.alloc(1);
+    const index = Packet.alloc(2);
 
-    const mapscene = await convertImage(index, `${Environment.BUILD_SRC_DIR}/sprites`, 'mapscene');
-    const mapfunction = await convertImage(index, `${Environment.BUILD_SRC_DIR}/sprites`, 'mapfunction');
-    const b12 = await convertImage(index, `${Environment.BUILD_SRC_DIR}/fonts`, 'b12');
-    const mapdots = await convertImage(index, `${Environment.BUILD_SRC_DIR}/sprites`, 'mapdots');
-    const f11 = Packet.load(`${Environment.BUILD_SRC_DIR}/fonts/f11.fm`, true);
-    const f12 = Packet.load(`${Environment.BUILD_SRC_DIR}/fonts/f12.fm`, true);
-    const f14 = Packet.load(`${Environment.BUILD_SRC_DIR}/fonts/f14.fm`, true);
-    const f17 = Packet.load(`${Environment.BUILD_SRC_DIR}/fonts/f17.fm`, true);
-    const f19 = Packet.load(`${Environment.BUILD_SRC_DIR}/fonts/f19.fm`, true);
-    const f22 = Packet.load(`${Environment.BUILD_SRC_DIR}/fonts/f22.fm`, true);
-    const f26 = Packet.load(`${Environment.BUILD_SRC_DIR}/fonts/f26.fm`, true);
-    const f30 = Packet.load(`${Environment.BUILD_SRC_DIR}/fonts/f30.fm`, true);
+    const mapscene = await convertImage(index, `${Environment.build.srcDir}/sprites`, 'mapscene');
+    const mapfunction = await convertImage(index, `${Environment.build.srcDir}/sprites`, 'mapfunction');
+    const b12 = await convertImage(index, `${Environment.build.srcDir}/fonts`, 'b12');
+    const mapdots = await convertImage(index, `${Environment.build.srcDir}/sprites`, 'mapdots');
+    const f11 = Packet.load(`${Environment.build.srcDir}/fonts/f11.fm`, true);
+    const f12 = Packet.load(`${Environment.build.srcDir}/fonts/f12.fm`, true);
+    const f14 = Packet.load(`${Environment.build.srcDir}/fonts/f14.fm`, true);
+    const f17 = Packet.load(`${Environment.build.srcDir}/fonts/f17.fm`, true);
+    const f19 = Packet.load(`${Environment.build.srcDir}/fonts/f19.fm`, true);
+    const f22 = Packet.load(`${Environment.build.srcDir}/fonts/f22.fm`, true);
+    const f26 = Packet.load(`${Environment.build.srcDir}/fonts/f26.fm`, true);
+    const f30 = Packet.load(`${Environment.build.srcDir}/fonts/f30.fm`, true);
 
     // ----
 
     const labels = Packet.alloc(1);
     const labelsSrc = fs
-        .readFileSync(`${Environment.BUILD_SRC_DIR}/maps/labels.txt`, 'ascii')
+        .readFileSync(`${Environment.build.srcDir}/maps/labels.txt`, 'ascii')
         .split(/\r?\n/)
         .filter((x: string) => x.startsWith('='))
         .map((x: string) => x.substring(1).split(','));
@@ -678,5 +697,3 @@ export async function packWorldmap() {
     jag.write('labels.dat', labels);
     jag.save('data/pack/mapview/worldmap.jag');
 }
-
-await packWorldmap();

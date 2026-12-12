@@ -37,6 +37,7 @@ export default class NpcType extends ConfigType {
             const config = new NpcType(id);
             config.decodeType(server);
             config.decodeType(client);
+            config.postDecode();
 
             NpcType.configs[id] = config;
 
@@ -95,7 +96,7 @@ export default class NpcType extends ConfigType {
     regenrate = 100;
     category = -1;
     wanderrange = 5;
-    maxrange = 7;
+    maxrange = -1; // default to wanderrange + 2 if not set
     huntrange = 0;
     timer = -1;
     respawnrate = 100; // default to 1-minute
@@ -110,6 +111,16 @@ export default class NpcType extends ConfigType {
     patrolCoord: number[] = [];
     patrolDelay: number[] = [];
     givechase = true;
+
+    postDecode() {
+        if (this.maxrange === -1) {
+            this.maxrange = this.wanderrange + 2;
+        }
+
+        if (this.maxrange < this.wanderrange) {
+            this.maxrange = this.wanderrange;
+        }
+    }
 
     decode(code: number, dat: Packet): void {
         if (code === 1) {
@@ -138,6 +149,10 @@ export default class NpcType extends ConfigType {
             this.walkanim_l = dat.g2();
         } else if (code === 18) {
             this.category = dat.g2();
+        } else if (code === 26) {
+            this.wanderrange = dat.g2();
+        } else if (code === 27) {
+            this.maxrange = dat.g2();
         } else if (code >= 30 && code < 40) {
             if (!this.op) {
                 this.op = new Array(5).fill(null);
@@ -186,10 +201,6 @@ export default class NpcType extends ConfigType {
             this.resizeh = dat.g2();
         } else if (code === 98) {
             this.resizev = dat.g2();
-        } else if (code === 200) {
-            this.wanderrange = dat.g2();
-        } else if (code === 201) {
-            this.maxrange = dat.g2();
         } else if (code === 202) {
             this.huntrange = dat.g1();
         } else if (code === 203) {

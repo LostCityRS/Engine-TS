@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import ScriptVarType from '#/cache/config/ScriptVarType.js';
 import Packet from '#/io/Packet.js';
@@ -117,6 +116,8 @@ export default class ParamType extends ConfigType {
                 return 'stat';
             case ScriptVarType.INTERFACE:
                 return 'interface';
+            case ScriptVarType.MIDI:
+                return 'midi';
             default:
                 return 'unknown';
         }

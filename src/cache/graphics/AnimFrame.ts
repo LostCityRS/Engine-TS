@@ -14,7 +14,6 @@ export default class AnimFrame {
     x: Int32Array = new Int32Array();
     y: Int32Array = new Int32Array();
     z: Int32Array = new Int32Array();
-    debug: Packet | null = null;
 
     static unpack225(models: Jagfile) {
         const head = models.read('frame_head.dat');
@@ -41,25 +40,19 @@ export default class AnimFrame {
         const z = new Int32Array(500);
 
         for (let i = 0; i < count; i++) {
-            const debug = Packet.alloc(1);
             const id = head.g2();
-            debug.p2(id);
             AnimFrame.order.push(id);
 
             const frame = new AnimFrame();
             frame.delay = del.g1();
-            debug.p1(frame.delay);
             frame.base = head.g2();
-            debug.p2(frame.base);
 
             const groupCount = head.g1();
-            debug.p1(groupCount);
             let lastGroup = -1;
             let length = 0;
 
             for (let group = 0; group < groupCount; group++) {
                 const flags = tran1.g1();
-                debug.p1(flags);
                 if (flags === 0) {
                     continue;
                 }
@@ -86,21 +79,18 @@ export default class AnimFrame {
 
                 if ((flags & 0x1) != 0) {
                     x[length] = tran2.gsmart();
-                    debug.psmarts(x[length]);
                 } else {
                     x[length] = defaultValue;
                 }
 
                 if ((flags & 0x2) != 0) {
                     y[length] = tran2.gsmart();
-                    debug.psmarts(y[length]);
                 } else {
                     y[length] = defaultValue;
                 }
 
                 if ((flags & 0x4) != 0) {
                     z[length] = tran2.gsmart();
-                    debug.psmarts(z[length]);
                 } else {
                     z[length] = defaultValue;
                 }
@@ -114,7 +104,6 @@ export default class AnimFrame {
             frame.x = new Int32Array(length);
             frame.y = new Int32Array(length);
             frame.z = new Int32Array(length);
-            frame.debug = debug;
 
             for (let j = 0; j < length; j++) {
                 frame.groups[j] = groups[j];
@@ -262,18 +251,9 @@ export default class AnimFrame {
                 continue;
             }
 
-            if (!frame.debug) {
-                frame.debug = Packet.alloc(1);
-            } else {
-                frame.debug.pos = 0;
-            }
-
             head.p2(id);
-            frame.debug.p2(id);
             del.p1(frame.delay);
-            frame.debug.p1(frame.delay);
             head.p2(frame.base);
-            frame.debug.p2(frame.base);
 
             const base = AnimBase.instances[frame.base];
 
@@ -281,7 +261,6 @@ export default class AnimFrame {
             // todo: max here writes extra 0s when it shouldn't, so CRC fails
 
             head.p1(max);
-            frame.debug.p1(max);
 
             let length = 0;
             for (let i = 0; i < max; i++) {
@@ -289,7 +268,6 @@ export default class AnimFrame {
 
                 if (length >= frame.length || frame.groups[length] != i) {
                     tran1.p1(0);
-                    frame.debug.p1(0);
                     continue;
                 }
 
@@ -312,21 +290,17 @@ export default class AnimFrame {
                 }
 
                 tran1.p1(flags);
-                frame.debug.p1(flags);
 
                 if ((flags & 0x1) != 0) {
                     tran2.psmarts(frame.x[length]);
-                    frame.debug.psmarts(frame.x[length]);
                 }
 
                 if ((flags & 0x2) != 0) {
                     tran2.psmarts(frame.y[length]);
-                    frame.debug.psmarts(frame.y[length]);
                 }
 
                 if ((flags & 0x4) != 0) {
                     tran2.psmarts(frame.z[length]);
-                    frame.debug.psmarts(frame.z[length]);
                 }
 
                 length++;

@@ -1,32 +1,11 @@
 import fs from 'fs';
 import readline from 'readline';
 
-import DbTableType from '#/cache/config/DbTableType.js';
-import ParamType from '#/cache/config/ParamType.js';
-import Jagfile from '#/io/Jagfile.js';
 import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import { loadDir } from '#tools/pack/NameMap.js';
-import { VarnPack, VarpPack, VarsPack, shouldBuild, CategoryPack, shouldBuildFile, AnimPack } from '#tools/pack/PackFile.js';
-import { packDbRowConfigs, parseDbRowConfig } from '#tools/pack/config/DbRowConfig.js';
-import { packDbTableConfigs, parseDbTableConfig } from '#tools/pack/config/DbTableConfig.js';
-import { packEnumConfigs, parseEnumConfig } from '#tools/pack/config/EnumConfig.js';
-import { packFloConfigs, parseFloConfig } from '#tools/pack/config/FloConfig.js';
-import { packHuntConfigs, parseHuntConfig } from '#tools/pack/config/HuntConfig.js';
-import { packIdkConfigs, parseIdkConfig } from '#tools/pack/config/IdkConfig.js';
-import { packInvConfigs, parseInvConfig } from '#tools/pack/config/InvConfig.js';
-import { packLocConfigs, parseLocConfig } from '#tools/pack/config/LocConfig.js';
-import { packMesAnimConfigs, parseMesAnimConfig } from '#tools/pack/config/MesAnimConfig.js';
-import { packNpcConfigs, parseNpcConfig } from '#tools/pack/config/NpcConfig.js';
-import { packObjConfigs, parseObjConfig } from '#tools/pack/config/ObjConfig.js';
-import { packParamConfigs, parseParamConfig } from '#tools/pack/config/ParamConfig.js';
-import { packSeqConfigs, parseSeqConfig } from '#tools/pack/config/SeqConfig.js';
-import { packSpotAnimConfigs, parseSpotAnimConfig } from '#tools/pack/config/SpotAnimConfig.js';
-import { packStructConfigs, parseStructConfig } from '#tools/pack/config/StructConfig.js';
-import { packVarnConfigs, parseVarnConfig } from '#tools/pack/config/VarnConfig.js';
-import { packVarpConfigs, parseVarpConfig } from '#tools/pack/config/VarpConfig.js';
-import { packVarsConfigs, parseVarsConfig } from '#tools/pack/config/VarsConfig.js';
-import { listFilesExt } from '#tools/pack/Parse.js';
+import { fileExists } from '#tools/pack/FsCache.js';
+import { ParamPack, VarnPack, VarpPack, VarsPack, shouldBuild, CategoryPack, shouldBuildFile, shouldBuildFileList } from '#tools/pack/PackFile.js';
 
 export function isConfigBoolean(input: string): boolean {
     return input === 'yes' || input === 'no' || input === 'true' || input === 'false' || input === '1' || input === '0';
@@ -84,6 +63,66 @@ export class PackedData {
 }
 
 export const CONSTANTS = new Map<string, string>();
+const dirTreeFilesCache = new WeakMap<Set<string>, Map<string, Set<string>>>();
+const moduleCache = new Map<string, Promise<any>>();
+const PARAM_LOOKUP_PACKS = ['category', 'enum', 'interface', 'inv', 'loc', 'npc', 'obj', 'param', 'seq', 'synth', 'spotanim', 'struct', 'varp', 'dbrow', 'midi'];
+
+type ConfigDependencySpec = {
+    packTypes?: string[];
+    toolFiles?: string[];
+};
+
+const CONFIG_DEPENDENCIES: Record<string, ConfigDependencySpec> = {
+    '.param': { packTypes: [...PARAM_LOOKUP_PACKS], toolFiles: ['ParamConfig.ts'] },
+    '.dbtable': { packTypes: ['dbtable', ...PARAM_LOOKUP_PACKS], toolFiles: ['DbTableConfig.ts', 'ParamConfig.ts'] },
+    '.dbrow': { packTypes: ['dbrow', 'dbtable', ...PARAM_LOOKUP_PACKS], toolFiles: ['DbRowConfig.ts', 'ParamConfig.ts'] },
+    '.enum': { packTypes: ['enum', ...PARAM_LOOKUP_PACKS], toolFiles: ['EnumConfig.ts', 'ParamConfig.ts'] },
+    '.flo': { packTypes: ['flo', 'texture'], toolFiles: ['FloConfig.ts'] },
+    '.hunt': { packTypes: ['category', 'hunt', 'inv', 'loc', 'npc', 'obj', 'param', 'varn', 'varp'], toolFiles: ['HuntConfig.ts'] },
+    '.idk': { packTypes: ['idk', 'model'], toolFiles: ['IdkConfig.ts'] },
+    '.inv': { packTypes: ['inv', 'obj'], toolFiles: ['InvConfig.ts'] },
+    '.loc': { packTypes: ['category', 'loc', 'model', 'seq', 'texture', ...PARAM_LOOKUP_PACKS], toolFiles: ['LocConfig.ts', 'ParamConfig.ts'] },
+    '.mesanim': { packTypes: ['mesanim', 'seq'], toolFiles: ['MesAnimConfig.ts'] },
+    '.npc': { packTypes: ['category', 'hunt', 'model', 'npc', 'seq', ...PARAM_LOOKUP_PACKS], toolFiles: ['NpcConfig.ts', 'ParamConfig.ts'] },
+    '.obj': { packTypes: ['category', 'model', 'obj', 'seq', ...PARAM_LOOKUP_PACKS], toolFiles: ['ObjConfig.ts', 'ParamConfig.ts'] },
+    '.seq': { packTypes: ['anim', 'obj', 'seq'], toolFiles: ['SeqConfig.ts'] },
+    '.spotanim': { packTypes: ['model', 'seq', 'spotanim'], toolFiles: ['SpotAnimConfig.ts'] },
+    '.struct': { packTypes: ['struct', ...PARAM_LOOKUP_PACKS], toolFiles: ['StructConfig.ts', 'ParamConfig.ts'] },
+    '.varn': { packTypes: ['varn'], toolFiles: ['VarnConfig.ts'] },
+    '.varp': { packTypes: ['varp'], toolFiles: ['VarpConfig.ts'] },
+    '.vars': { packTypes: ['vars'], toolFiles: ['VarsConfig.ts'] }
+};
+
+function uniqueFiles(files: string[]) {
+    return Array.from(new Set(files));
+}
+
+function getConfigDependencyFiles(ext: string) {
+    const spec = CONFIG_DEPENDENCIES[ext];
+    if (!spec) {
+        return ['tools/pack/config/PackShared.ts'];
+    }
+
+    const files = ['tools/pack/config/PackShared.ts'];
+    for (const toolFile of spec.toolFiles ?? []) {
+        files.push(`tools/pack/config/${toolFile}`);
+    }
+    for (const packType of spec.packTypes ?? []) {
+        files.push(`${Environment.build.srcDir}/pack/${packType}.pack`);
+    }
+
+    return uniqueFiles(files);
+}
+
+async function importCached<T = any>(specifier: string): Promise<T> {
+    let pending = moduleCache.get(specifier);
+    if (!pending) {
+        pending = import(specifier);
+        moduleCache.set(specifier, pending);
+    }
+
+    return pending as Promise<T>;
+}
 
 export function readDirTree(dirTree: Set<string>, path: string) {
     const entries = fs.readdirSync(path, { withFileTypes: true });
@@ -100,12 +139,22 @@ export function readDirTree(dirTree: Set<string>, path: string) {
 }
 
 export function findFiles(dirTree: Set<string>, extension: string) {
-    const results = new Set<string>();
+    let extCache = dirTreeFilesCache.get(dirTree);
+    if (!extCache) {
+        extCache = new Map();
+        dirTreeFilesCache.set(dirTree, extCache);
+    }
 
-    for (const entry of dirTree) {
-        if (entry.endsWith(extension)) {
-            results.add(entry);
+    let results = extCache.get(extension);
+    if (!results) {
+        results = new Set<string>();
+        for (const entry of dirTree) {
+            if (entry.endsWith(extension)) {
+                results.add(entry);
+            }
         }
+
+        extCache.set(extension, results);
     }
 
     return results;
@@ -127,8 +176,9 @@ export type ParamValue = {
 export type LocModelShape = { model: number; shape: number };
 export type HuntCheckInv = { inv: number; obj: number; condition: string; val: number };
 export type HuntCheckInvParam = { inv: number; param: number; condition: string; val: number };
+export type HuntCheckInvCat = { inv: number; category: number; condition: string; val: number };
 export type HuntCheckVar = { varp: number; condition: string; val: number };
-export type ConfigValue = string | number | boolean | number[] | LocModelShape[] | ParamValue | HuntCheckInv | HuntCheckInvParam | HuntCheckVar;
+export type ConfigValue = string | number | boolean | number[] | LocModelShape[] | ParamValue | HuntCheckInv | HuntCheckInvParam | HuntCheckInvCat | HuntCheckVar;
 export type ConfigLine = { key: string; value: ConfigValue };
 
 // we're using null for invalid values, undefined for invalid keys
@@ -138,7 +188,16 @@ export type ConfigPackCallback = (configs: Map<string, ConfigLine[]>) => ConfigD
 export type ConfigSaveCallback = (dat: Packet, idx: Packet) => void;
 export type ConfigValidateCallback = (server: Packet, client: Packet) => boolean;
 
-export async function readConfigs(dirTree: Set<string>, extension: string, requiredProperties: string[], parse: ConfigParseCallback, pack: ConfigPackCallback, saveClient: ConfigSaveCallback, saveServer: ConfigSaveCallback, validate?: ConfigValidateCallback) {
+export async function readConfigs(
+    dirTree: Set<string>,
+    extension: string,
+    requiredProperties: string[],
+    parse: ConfigParseCallback,
+    pack: ConfigPackCallback,
+    saveClient: ConfigSaveCallback,
+    saveServer: ConfigSaveCallback,
+    validate?: ConfigValidateCallback
+) {
     const files = findFiles(dirTree, extension);
 
     const configs = new Map<string, ConfigLine[]>();
@@ -248,7 +307,7 @@ export async function readConfigs(dirTree: Set<string>, extension: string, requi
 
     const { client, server } = pack(configs);
 
-    if (Environment.BUILD_VERIFY && validate && !validate(client.dat, server.dat)) {
+    if (Environment.build.verify && validate && !validate(client.dat, server.dat)) {
         throw new Error(`${extension} checksum mismatch!\nYou can disable this safety check by setting BUILD_VERIFY=false`);
     }
 
@@ -258,10 +317,14 @@ export async function readConfigs(dirTree: Set<string>, extension: string, requi
 
 function noOp() {}
 
-export async function packConfigs() {
+export function shouldBuildConfigOutput(ext: string, out: string) {
+    return shouldBuild(`${Environment.build.srcDir}/scripts`, '.constant', out) || shouldBuild(`${Environment.build.srcDir}/scripts`, ext, out) || shouldBuildFileList(getConfigDependencyFiles(ext), out);
+}
+
+export function loadConstants() {
     CONSTANTS.clear();
 
-    loadDir(`${Environment.BUILD_SRC_DIR}/scripts`, '.constant', src => {
+    loadDir(`${Environment.build.srcDir}/scripts`, '.constant', src => {
         for (let i = 0; i < src.length; i++) {
             if (!src[i] || src[i].startsWith('//')) {
                 continue;
@@ -287,6 +350,89 @@ export async function packConfigs() {
             CONSTANTS.set(name, value);
         }
     });
+}
+
+export async function packConfigs() {
+    let rebuildParam = shouldBuildConfigOutput('.param', 'data/pack/server/param.dat');
+    const rebuildCategory = shouldBuildFile(`${Environment.build.srcDir}/pack/category.pack`, 'data/pack/server/category.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/category.dat');
+    const rebuildDbTables = shouldBuildConfigOutput('.dbtable', 'data/pack/server/dbtable.dat');
+    const rebuildDbRows = shouldBuildConfigOutput('.dbrow', 'data/pack/server/dbrow.dat');
+    const rebuildEnum = shouldBuildConfigOutput('.enum', 'data/pack/server/enum.dat');
+    const rebuildInv = shouldBuildConfigOutput('.inv', 'data/pack/server/inv.dat');
+    const rebuildMesanim = shouldBuildConfigOutput('.mesanim', 'data/pack/server/mesanim.dat');
+    const rebuildStruct = shouldBuildConfigOutput('.struct', 'data/pack/server/struct.dat');
+    const rebuildSeq = shouldBuildConfigOutput('.seq', 'data/pack/server/seq.dat');
+    const rebuildLoc = shouldBuildConfigOutput('.loc', 'data/pack/server/loc.dat');
+    const rebuildFlo = shouldBuildConfigOutput('.flo', 'data/pack/server/flo.dat');
+    const rebuildSpotanim = shouldBuildConfigOutput('.spotanim', 'data/pack/server/spotanim.dat');
+    const rebuildNpc = shouldBuildConfigOutput('.npc', 'data/pack/server/npc.dat');
+    const rebuildObj = shouldBuildConfigOutput('.obj', 'data/pack/server/obj.dat');
+    const rebuildIdk = shouldBuildConfigOutput('.idk', 'data/pack/server/idk.dat');
+    const rebuildVarp = shouldBuildConfigOutput('.varp', 'data/pack/server/varp.dat');
+    const rebuildHunt = shouldBuildConfigOutput('.hunt', 'data/pack/server/hunt.dat');
+    const rebuildVarn = shouldBuildConfigOutput('.varn', 'data/pack/server/varn.dat');
+    const rebuildVars = shouldBuildConfigOutput('.vars', 'data/pack/server/vars.dat');
+
+    if (!rebuildParam && fileExists('data/pack/server/param.dat') && ParamPack.max > 0) {
+        const paramDat = Packet.load('data/pack/server/param.dat');
+        if (paramDat.length >= 2 && paramDat.g2() === 0) {
+            rebuildParam = true;
+        }
+    }
+
+    const missingClientConfig = !fileExists('data/pack/client/config');
+    const rebuildClientSeq = missingClientConfig || rebuildSeq;
+    const rebuildClientLoc = missingClientConfig || rebuildLoc;
+    const rebuildClientFlo = missingClientConfig || rebuildFlo;
+    const rebuildClientSpotanim = missingClientConfig || rebuildSpotanim;
+    const rebuildClientNpc = missingClientConfig || rebuildNpc;
+    const rebuildClientObj = missingClientConfig || rebuildObj;
+    const rebuildClientIdk = missingClientConfig || rebuildIdk;
+    const rebuildClientVarp = missingClientConfig || rebuildVarp;
+    const rebuildClientArchive = rebuildClientSeq || rebuildClientLoc || rebuildClientFlo || rebuildClientSpotanim || rebuildClientNpc || rebuildClientObj || rebuildClientIdk || rebuildClientVarp;
+
+    const needsAnyConfigPackWork =
+        rebuildParam ||
+        rebuildDbTables ||
+        rebuildDbRows ||
+        rebuildEnum ||
+        rebuildInv ||
+        rebuildMesanim ||
+        rebuildStruct ||
+        rebuildSeq ||
+        rebuildLoc ||
+        rebuildFlo ||
+        rebuildSpotanim ||
+        rebuildNpc ||
+        rebuildObj ||
+        rebuildIdk ||
+        rebuildVarp ||
+        rebuildHunt ||
+        rebuildVarn ||
+        rebuildVars ||
+        rebuildClientArchive;
+    if (!needsAnyConfigPackWork && !rebuildCategory && fs.existsSync('data/pack/client/config')) {
+        return;
+    }
+
+    if (rebuildCategory) {
+        const dat = Packet.alloc(1);
+        dat.p2(CategoryPack.size);
+        for (let i = 0; i < CategoryPack.size; i++) {
+            dat.p1(1);
+            dat.pjstr(CategoryPack.getById(i));
+
+            dat.p1(0);
+        }
+        dat.save('data/pack/server/category.dat');
+        dat.release();
+    }
+
+    if (!needsAnyConfigPackWork) {
+        return;
+    }
+
+    loadConstants();
 
     // var domains are global, so we need to check for conflicts
     const names = new Set<string>();
@@ -310,10 +456,11 @@ export async function packConfigs() {
     }
 
     const dirTree = new Set<string>();
-    readDirTree(dirTree, `${Environment.BUILD_SRC_DIR}/scripts`);
+    readDirTree(dirTree, `${Environment.build.srcDir}/scripts`);
 
     // We have to pack params for other configs to parse correctly
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.param', 'data/pack/server/param.dat')) {
+    if (rebuildParam) {
+        const { packParamConfigs, parseParamConfig } = await importCached('#tools/pack/config/ParamConfig.js');
         await readConfigs(
             dirTree,
             '.param',
@@ -331,71 +478,43 @@ export async function packConfigs() {
     }
 
     // Now that they're up to date, load them for us to use elsewhere during this process
-    ParamType.load('data/pack');
-
-    const jag = Jagfile.new();
-
-    const rebuildClient = true;
-
-    // not a config but we want the server to know all the possible categories
-    if (shouldBuildFile(`${Environment.BUILD_SRC_DIR}/pack/category.pack`, 'data/pack/server/category.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/category.dat')) {
-        const dat = Packet.alloc(1);
-        dat.p2(CategoryPack.size);
-        for (let i = 0; i < CategoryPack.size; i++) {
-            dat.p1(1);
-            dat.pjstr(CategoryPack.getById(i));
-
-            dat.p1(0);
-        }
-        dat.save('data/pack/server/category.dat');
-        dat.release();
+    if (
+        rebuildDbTables ||
+        rebuildDbRows ||
+        rebuildEnum ||
+        rebuildInv ||
+        rebuildMesanim ||
+        rebuildStruct ||
+        rebuildSeq ||
+        rebuildLoc ||
+        rebuildFlo ||
+        rebuildSpotanim ||
+        rebuildNpc ||
+        rebuildObj ||
+        rebuildIdk ||
+        rebuildVarp ||
+        rebuildHunt ||
+        rebuildVarn ||
+        rebuildVars ||
+        rebuildClientLoc ||
+        rebuildClientFlo ||
+        rebuildClientSpotanim ||
+        rebuildClientNpc ||
+        rebuildClientObj ||
+        rebuildClientIdk ||
+        rebuildClientVarp
+    ) {
+        const { default: ParamType } = await importCached('#/cache/config/ParamType.js');
+        ParamType.load('data/pack');
     }
 
-    // want the server to access frame lengths without loading data from models
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/models`, '.frame', 'data/pack/server/frame_del.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/frame_del.dat')) {
-        const files = listFilesExt(`${Environment.BUILD_SRC_DIR}/models`, '.frame');
-        const frame_del = Packet.alloc(3);
-        for (let i = 0; i < AnimPack.max; i++) {
-            const name = AnimPack.getById(i);
-            if (!name.length) {
-                frame_del.p1(0);
-                continue;
-            }
-
-            const file = files.find(file => file.endsWith(`${name}.frame`));
-            if (!file) {
-                frame_del.p1(0);
-                continue;
-            }
-
-            const data = Packet.load(file);
-
-            data.pos = data.data.length - 8;
-            const headLength = data.g2();
-            const tran1Length = data.g2();
-            const tran2Length = data.g2();
-            // const delLength = data.g2();
-
-            data.pos = 0;
-            data.pos += headLength;
-            data.pos += tran1Length;
-            data.pos += tran2Length;
-            frame_del.p1(data.g1());
-        }
-
-        frame_del.save('data/pack/server/frame_del.dat');
-        frame_del.release();
-    }
+    const jag = rebuildClientArchive ? (fileExists('data/pack/client/config') ? (await importCached('#/io/Jagfile.js')).default.load('data/pack/client/config') : (await importCached('#/io/Jagfile.js')).default.new()) : null;
 
     // ----
 
     // todo: rebuild when any referenceable type changes
-    if (
-        shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.dbrow', 'data/pack/server/dbrow.dat') ||
-        shouldBuild('tools/pack/config', '.ts', 'data/pack/server/dbrow.dat') ||
-        shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.dbtable', 'data/pack/server/dbtable.dat') ||
-        shouldBuild('tools/pack/config', '.ts', 'data/pack/server/dbtable.dat')
-    ) {
+    if (rebuildDbRows || rebuildDbTables) {
+        const { packDbTableConfigs, parseDbTableConfig } = await importCached('#tools/pack/config/DbTableConfig.js');
         await readConfigs(dirTree, '.dbtable', [], parseDbTableConfig, packDbTableConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/dbtable.dat');
             idx.save('data/pack/server/dbtable.idx');
@@ -403,8 +522,10 @@ export async function packConfigs() {
             idx.release();
         });
 
+        const { default: DbTableType } = await importCached('#/cache/config/DbTableType.js');
         DbTableType.load('data/pack'); // dbrow needs to access it
 
+        const { packDbRowConfigs, parseDbRowConfig } = await importCached('#tools/pack/config/DbRowConfig.js');
         await readConfigs(dirTree, '.dbrow', [], parseDbRowConfig, packDbRowConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/dbrow.dat');
             idx.save('data/pack/server/dbrow.idx');
@@ -413,7 +534,8 @@ export async function packConfigs() {
         });
     }
 
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.enum', 'data/pack/server/enum.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/enum.dat')) {
+    if (rebuildEnum) {
+        const { packEnumConfigs, parseEnumConfig } = await importCached('#tools/pack/config/EnumConfig.js');
         await readConfigs(dirTree, '.enum', [], parseEnumConfig, packEnumConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/enum.dat');
             idx.save('data/pack/server/enum.idx');
@@ -422,7 +544,8 @@ export async function packConfigs() {
         });
     }
 
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.inv', 'data/pack/server/inv.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/inv.dat')) {
+    if (rebuildInv) {
+        const { packInvConfigs, parseInvConfig } = await importCached('#tools/pack/config/InvConfig.js');
         await readConfigs(dirTree, '.inv', [], parseInvConfig, packInvConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/inv.dat');
             idx.save('data/pack/server/inv.idx');
@@ -431,7 +554,8 @@ export async function packConfigs() {
         });
     }
 
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.mesanim', 'data/pack/server/mesanim.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/mesanim.dat')) {
+    if (rebuildMesanim) {
+        const { packMesAnimConfigs, parseMesAnimConfig } = await importCached('#tools/pack/config/MesAnimConfig.js');
         await readConfigs(dirTree, '.mesanim', [], parseMesAnimConfig, packMesAnimConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/mesanim.dat');
             idx.save('data/pack/server/mesanim.idx');
@@ -440,7 +564,8 @@ export async function packConfigs() {
         });
     }
 
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.struct', 'data/pack/server/struct.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/struct.dat')) {
+    if (rebuildStruct) {
+        const { packStructConfigs, parseStructConfig } = await importCached('#tools/pack/config/StructConfig.js');
         await readConfigs(dirTree, '.struct', [], parseStructConfig, packStructConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/struct.dat');
             idx.save('data/pack/server/struct.idx');
@@ -451,7 +576,8 @@ export async function packConfigs() {
 
     // ----
 
-    if (rebuildClient || shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.seq', 'data/pack/server/seq.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/seq.dat')) {
+    if (rebuildClientSeq) {
+        const { packSeqConfigs, parseSeqConfig } = await importCached('#tools/pack/config/SeqConfig.js');
         await readConfigs(
             dirTree,
             '.seq',
@@ -459,8 +585,8 @@ export async function packConfigs() {
             parseSeqConfig,
             packSeqConfigs,
             (dat: Packet, idx: Packet) => {
-                jag.write('seq.dat', dat);
-                jag.write('seq.idx', idx);
+                jag?.write('seq.dat', dat);
+                jag?.write('seq.idx', idx);
             },
             (dat: Packet, idx: Packet) => {
                 dat.save('data/pack/server/seq.dat');
@@ -474,7 +600,8 @@ export async function packConfigs() {
         );
     }
 
-    if (rebuildClient || shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.loc', 'data/pack/server/loc.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/loc.dat')) {
+    if (rebuildClientLoc) {
+        const { packLocConfigs, parseLocConfig } = await importCached('#tools/pack/config/LocConfig.js');
         await readConfigs(
             dirTree,
             '.loc',
@@ -482,8 +609,8 @@ export async function packConfigs() {
             parseLocConfig,
             packLocConfigs,
             (dat: Packet, idx: Packet) => {
-                jag.write('loc.dat', dat);
-                jag.write('loc.idx', idx);
+                jag?.write('loc.dat', dat);
+                jag?.write('loc.idx', idx);
             },
             (dat: Packet, idx: Packet) => {
                 dat.save('data/pack/server/loc.dat');
@@ -497,7 +624,8 @@ export async function packConfigs() {
         );
     }
 
-    if (rebuildClient || shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.flo', 'data/pack/server/flo.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/flo.dat')) {
+    if (rebuildClientFlo) {
+        const { packFloConfigs, parseFloConfig } = await importCached('#tools/pack/config/FloConfig.js');
         await readConfigs(
             dirTree,
             '.flo',
@@ -505,8 +633,8 @@ export async function packConfigs() {
             parseFloConfig,
             packFloConfigs,
             (dat: Packet, idx: Packet) => {
-                jag.write('flo.dat', dat);
-                jag.write('flo.idx', idx);
+                jag?.write('flo.dat', dat);
+                jag?.write('flo.idx', idx);
             },
             (dat: Packet, idx: Packet) => {
                 dat.save('data/pack/server/flo.dat');
@@ -520,7 +648,8 @@ export async function packConfigs() {
         );
     }
 
-    if (rebuildClient || shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.spotanim', 'data/pack/server/spotanim.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/spotanim.dat')) {
+    if (rebuildClientSpotanim) {
+        const { packSpotAnimConfigs, parseSpotAnimConfig } = await importCached('#tools/pack/config/SpotAnimConfig.js');
         await readConfigs(
             dirTree,
             '.spotanim',
@@ -528,8 +657,8 @@ export async function packConfigs() {
             parseSpotAnimConfig,
             packSpotAnimConfigs,
             (dat: Packet, idx: Packet) => {
-                jag.write('spotanim.dat', dat);
-                jag.write('spotanim.idx', idx);
+                jag?.write('spotanim.dat', dat);
+                jag?.write('spotanim.idx', idx);
             },
             (dat: Packet, idx: Packet) => {
                 dat.save('data/pack/server/spotanim.dat');
@@ -543,7 +672,8 @@ export async function packConfigs() {
         );
     }
 
-    if (rebuildClient || shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.npc', 'data/pack/server/npc.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/npc.dat')) {
+    if (rebuildClientNpc) {
+        const { packNpcConfigs, parseNpcConfig } = await importCached('#tools/pack/config/NpcConfig.js');
         await readConfigs(
             dirTree,
             '.npc',
@@ -551,8 +681,8 @@ export async function packConfigs() {
             parseNpcConfig,
             packNpcConfigs,
             (dat: Packet, idx: Packet) => {
-                jag.write('npc.dat', dat);
-                jag.write('npc.idx', idx);
+                jag?.write('npc.dat', dat);
+                jag?.write('npc.idx', idx);
             },
             (dat: Packet, idx: Packet) => {
                 dat.save('data/pack/server/npc.dat');
@@ -566,7 +696,8 @@ export async function packConfigs() {
         );
     }
 
-    if (rebuildClient || shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.obj', 'data/pack/server/obj.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/obj.dat')) {
+    if (rebuildClientObj) {
+        const { packObjConfigs, parseObjConfig } = await importCached('#tools/pack/config/ObjConfig.js');
         await readConfigs(
             dirTree,
             '.obj',
@@ -574,8 +705,8 @@ export async function packConfigs() {
             parseObjConfig,
             packObjConfigs,
             (dat: Packet, idx: Packet) => {
-                jag.write('obj.dat', dat);
-                jag.write('obj.idx', idx);
+                jag?.write('obj.dat', dat);
+                jag?.write('obj.idx', idx);
             },
             (dat: Packet, idx: Packet) => {
                 dat.save('data/pack/server/obj.dat');
@@ -589,7 +720,8 @@ export async function packConfigs() {
         );
     }
 
-    if (rebuildClient || shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.idk', 'data/pack/server/idk.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/idk.dat')) {
+    if (rebuildClientIdk) {
+        const { packIdkConfigs, parseIdkConfig } = await importCached('#tools/pack/config/IdkConfig.js');
         await readConfigs(
             dirTree,
             '.idk',
@@ -597,8 +729,8 @@ export async function packConfigs() {
             parseIdkConfig,
             packIdkConfigs,
             (dat: Packet, idx: Packet) => {
-                jag.write('idk.dat', dat);
-                jag.write('idk.idx', idx);
+                jag?.write('idk.dat', dat);
+                jag?.write('idk.idx', idx);
             },
             (dat: Packet, idx: Packet) => {
                 dat.save('data/pack/server/idk.dat');
@@ -612,7 +744,8 @@ export async function packConfigs() {
         );
     }
 
-    if (rebuildClient || shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.varp', 'data/pack/server/varp.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/varp.dat')) {
+    if (rebuildClientVarp) {
+        const { packVarpConfigs, parseVarpConfig } = await importCached('#tools/pack/config/VarpConfig.js');
         await readConfigs(
             dirTree,
             '.varp',
@@ -620,8 +753,8 @@ export async function packConfigs() {
             parseVarpConfig,
             packVarpConfigs,
             (dat: Packet, idx: Packet) => {
-                jag.write('varp.dat', dat);
-                jag.write('varp.idx', idx);
+                jag?.write('varp.dat', dat);
+                jag?.write('varp.idx', idx);
             },
             (dat: Packet, idx: Packet) => {
                 dat.save('data/pack/server/varp.dat');
@@ -635,7 +768,8 @@ export async function packConfigs() {
         );
     }
 
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.hunt', 'data/pack/server/hunt.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/hunt.dat')) {
+    if (rebuildHunt) {
+        const { packHuntConfigs, parseHuntConfig } = await importCached('#tools/pack/config/HuntConfig.js');
         await readConfigs(dirTree, '.hunt', [], parseHuntConfig, packHuntConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/hunt.dat');
             idx.save('data/pack/server/hunt.idx');
@@ -644,7 +778,8 @@ export async function packConfigs() {
         });
     }
 
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.varn', 'data/pack/server/varn.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/varn.dat')) {
+    if (rebuildVarn) {
+        const { packVarnConfigs, parseVarnConfig } = await importCached('#tools/pack/config/VarnConfig.js');
         await readConfigs(dirTree, '.varn', [], parseVarnConfig, packVarnConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/varn.dat');
             idx.save('data/pack/server/varn.idx');
@@ -653,7 +788,8 @@ export async function packConfigs() {
         });
     }
 
-    if (shouldBuild(`${Environment.BUILD_SRC_DIR}/scripts`, '.vars', 'data/pack/server/vars.dat') || shouldBuild('tools/pack/config', '.ts', 'data/pack/server/vars.dat')) {
+    if (rebuildVars) {
+        const { packVarsConfigs, parseVarsConfig } = await importCached('#tools/pack/config/VarsConfig.js');
         await readConfigs(dirTree, '.vars', [], parseVarsConfig, packVarsConfigs, noOp, (dat: Packet, idx: Packet) => {
             dat.save('data/pack/server/vars.dat');
             idx.save('data/pack/server/vars.idx');
@@ -662,8 +798,8 @@ export async function packConfigs() {
         });
     }
 
-    if (rebuildClient) {
+    if (rebuildClientArchive) {
         // todo: check the CRC of config.jag as well? (as long as bz2 is identical)
-        jag.save('data/pack/client/config');
+        jag?.save('data/pack/client/config');
     }
 }

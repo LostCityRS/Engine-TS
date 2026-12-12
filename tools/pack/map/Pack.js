@@ -5,10 +5,21 @@ import BZip2 from '#/io/BZip2.js';
 import Packet from '#/io/Packet.js';
 
 import Environment from '#/util/Environment.js';
-import { printWarning } from '#/util/Logger.js';
 
-import { shouldBuildFile } from '#tools/pack/PackFile.js';
+import { getArtifactManifestPath, getArtifactSourceStamp, loadArtifactManifest, openArtifactStore, saveArtifactManifest } from '#tools/pack/ArtifactCache.js';
+import { shouldBuild } from '#tools/pack/PackFile.js';
 import { listFilesExt } from '#tools/pack/Parse.js';
+import { didFileSetChange } from '#tools/pack/FsCache.js';
+
+let worldmapPromise = null;
+
+async function getPackWorldmap() {
+    if (!worldmapPromise) {
+        worldmapPromise = import('#tools/pack/map/Worldmap.js').then(module => module.packWorldmap);
+    }
+
+    return worldmapPromise;
+}
 
 function packKey(level, x, z) {
     return (level << 12) | (x << 6) | z;
@@ -24,7 +35,8 @@ function readMap(lines) {
 
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        if (line.charCodeAt(0) === 61) { // '='
+        if (line.charCodeAt(0) === 61) {
+            // '='
             section = line.slice(4, -4).slice(1, 4);
             continue;
         }
@@ -40,7 +52,12 @@ function readMap(lines) {
         const data = line.slice(colon + 2);
 
         if (section === 'MAP') {
-            let h = 0, overlayId = -1, overlayShape = -1, overlayRot = -1, flags = -1, underlay = -1;
+            let h = 0,
+                overlayId = -1,
+                overlayShape = -1,
+                overlayRot = -1,
+                flags = -1,
+                underlay = -1;
             let start = 0;
             while (start < data.length) {
                 const end = data.indexOf(' ', start);
@@ -48,17 +65,21 @@ function readMap(lines) {
                 const type = token.charCodeAt(0);
                 const info = token.slice(1);
 
-                if (type === 104) { // 'h'
+                if (type === 104) {
+                    // 'h'
                     h = parseInt(info);
-                } else if (type === 111) { // 'o'
+                } else if (type === 111) {
+                    // 'o'
                     const sc1 = info.indexOf(';');
                     const sc2 = sc1 === -1 ? -1 : info.indexOf(';', sc1 + 1);
                     overlayId = sc1 === -1 ? parseInt(info) : parseInt(info.slice(0, sc1));
                     overlayShape = sc1 === -1 ? -1 : parseInt(info.slice(sc1 + 1, sc2 === -1 ? undefined : sc2));
                     overlayRot = sc2 === -1 ? -1 : parseInt(info.slice(sc2 + 1));
-                } else if (type === 102) { // 'f'
+                } else if (type === 102) {
+                    // 'f'
                     flags = parseInt(info);
-                } else if (type === 117) { // 'u'
+                } else if (type === 117) {
+                    // 'u'
                     underlay = parseInt(info);
                 }
 
@@ -104,42 +125,64 @@ function readMap(lines) {
     return { land, loc, npc, obj };
 }
 
-export function packMaps() {
-    if (!fs.existsSync(`${Environment.BUILD_SRC_DIR}/maps`)) {
-        return;
+export async function packMaps() {
+    if (!fs.existsSync(`${Environment.build.srcDir}/maps`)) {
+        return false;
     }
 
-    const maps = listFilesExt(`${Environment.BUILD_SRC_DIR}/maps`, '.jm2');
+    const maps = listFilesExt(`${Environment.build.srcDir}/maps`, '.jm2');
 
-    if (!fs.existsSync('data/pack/client/maps')) {
-        fs.mkdirSync('data/pack/client/maps', { recursive: true });
+    const needsMapHydration = !fs.existsSync('data/pack/client/maps');
+    const artifactName = 'maps';
+    const clientStore = openArtifactStore('maps-client');
+    const serverStore = openArtifactStore('maps-server');
+    const artifactManifest = loadArtifactManifest(artifactName);
+    let artifactManifestDirty = false;
+    const toolChanged = didFileSetChange('data/pack/.stamps/map-tools.txt', [import.meta.filename]);
+    const needsAnyMapPackWork = shouldBuild(`${Environment.build.srcDir}/maps`, '.jm2', getArtifactManifestPath(artifactName)) || toolChanged;
+
+    fs.mkdirSync('data/pack/client/maps', { recursive: true });
+
+    if (!needsAnyMapPackWork && !needsMapHydration) {
+        return false;
     }
 
-    if (!fs.existsSync('data/pack/server/maps')) {
-        fs.mkdirSync('data/pack/server/maps', { recursive: true });
-    }
-
+    let rebuildWorldmap = !fs.existsSync('data/pack/mapview/worldmap.jag');
+    let rebuiltAnyMap = false;
     for (const file of maps) {
-        const basename = path.basename(file, path.extname(file));
-        const mapXZ = basename.slice(1);
+        const mapXZ = path.basename(file, '.jm2').slice(1);
 
-        if (!fs.existsSync(file)) {
-            printWarning(`missing map m${mapXZ}`);
-            continue;
+        const mapKey = `m${mapXZ}`;
+        const locKey = `l${mapXZ}`;
+        const npcKey = `n${mapXZ}`;
+        const objKey = `o${mapXZ}`;
+        const sourceStamp = getArtifactSourceStamp(file);
+        let needsRebuild =
+            needsAnyMapPackWork &&
+            (toolChanged || artifactManifest[mapXZ] !== sourceStamp || !clientStore.has(mapKey) || !clientStore.has(locKey) || !serverStore.has(mapKey) || !serverStore.has(locKey) || !serverStore.has(npcKey) || !serverStore.has(objKey));
+        if (!needsRebuild) {
+            if (needsMapHydration) {
+                const packedMap = clientStore.read(mapKey);
+                const packedLoc = clientStore.read(locKey);
+                if (!packedMap || !packedLoc) {
+                    needsRebuild = true;
+                } else {
+                    if (!fs.existsSync(`data/pack/client/maps/${mapKey}`)) {
+                        fs.writeFileSync(`data/pack/client/maps/${mapKey}`, packedMap);
+                    }
+                    if (!fs.existsSync(`data/pack/client/maps/${locKey}`)) {
+                        fs.writeFileSync(`data/pack/client/maps/${locKey}`, packedLoc);
+                    }
+                }
+            }
         }
 
-        const mapFile = `data/pack/client/maps/m${mapXZ}`;
-        const locFile = `data/pack/client/maps/l${mapXZ}`;
-        const serverMapFile = `data/pack/server/maps/m${mapXZ}`;
-        const serverLocFile = `data/pack/server/maps/l${mapXZ}`;
-        const serverNpcFile = `data/pack/server/maps/n${mapXZ}`;
-        const serverObjFile = `data/pack/server/maps/o${mapXZ}`;
-        const packerUpdated = shouldBuildFile(Environment.IS_BUN ? __filename : import.meta.filename, mapFile);
-        const needsRebuild = packerUpdated || shouldBuildFile(file, mapFile);
         if (!needsRebuild) {
             continue;
         }
 
+        rebuiltAnyMap = true;
+        rebuildWorldmap = true;
         const data = fs
             .readFileSync(file, 'utf8')
             .replace(/\r/g, '')
@@ -215,9 +258,12 @@ export function packMaps() {
             }
 
             const data = out.data.subarray(0, out.pos);
-            fs.writeFileSync(mapFile, BZip2.compress(data, true));
-            fs.writeFileSync(serverMapFile, data);
+            const packed = BZip2.compress(data, true);
+            clientStore.write(mapKey, packed);
+            serverStore.write(mapKey, data);
             out.release();
+
+            fs.writeFileSync(`data/pack/client/maps/${mapKey}`, packed);
         }
 
         // encode loc data
@@ -225,7 +271,7 @@ export function packMaps() {
             const allLocs = [];
             for (const [key, entries] of map.loc) {
                 for (const { id, shape, angle } of entries) {
-                    allLocs.push(id << 14 | key, shape, angle);
+                    allLocs.push((id << 14) | key, shape, angle);
                 }
             }
             const locList = [];
@@ -237,7 +283,7 @@ export function packMaps() {
                     locList.push({ id, level, x, z, shape, angle });
                 }
             }
-            locList.sort((a, b) => a.id !== b.id ? a.id - b.id : ((a.level << 12 | a.x << 6 | a.z) - (b.level << 12 | b.x << 6 | b.z)));
+            locList.sort((a, b) => (a.id !== b.id ? a.id - b.id : ((a.level << 12) | (a.x << 6) | a.z) - ((b.level << 12) | (b.x << 6) | b.z)));
 
             let out = Packet.alloc(3);
             let lastLocId = -1;
@@ -261,9 +307,12 @@ export function packMaps() {
             out.psmart(0); // end of map
 
             const data = out.data.subarray(0, out.pos);
-            fs.writeFileSync(locFile, BZip2.compress(data, true));
-            fs.writeFileSync(serverLocFile, data);
+            const packed = BZip2.compress(data, true);
+            clientStore.write(locKey, packed);
+            serverStore.write(locKey, data);
             out.release();
+
+            fs.writeFileSync(`data/pack/client/maps/${locKey}`, packed);
         }
 
         // encode npc data
@@ -278,7 +327,7 @@ export function packMaps() {
                 }
             }
 
-            out.save(serverNpcFile);
+            serverStore.write(npcKey, out.data.subarray(0, out.pos));
             out.release();
         }
 
@@ -295,8 +344,25 @@ export function packMaps() {
                 }
             }
 
-            out.save(serverObjFile);
+            serverStore.write(objKey, out.data.subarray(0, out.pos));
             out.release();
         }
+
+        artifactManifest[mapXZ] = sourceStamp;
+        artifactManifestDirty = true;
     }
+
+    if (artifactManifestDirty) {
+        saveArtifactManifest(artifactName, artifactManifest);
+    }
+
+    clientStore.save();
+    serverStore.save();
+
+    if (rebuildWorldmap) {
+        const packWorldmap = await getPackWorldmap();
+        await packWorldmap();
+    }
+
+    return rebuiltAnyMap;
 }

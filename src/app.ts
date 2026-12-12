@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { Worker } from 'worker_threads';
 
 import { collectDefaultMetrics, register } from 'prom-client';
 
@@ -9,10 +10,7 @@ import Environment from '#/util/Environment.js';
 import { printError, printInfo } from '#/util/Logger.js';
 import { startManagementWeb, startWeb } from '#/web.js';
 
-if (
-    !fs.existsSync('data/pack/client/config') ||
-    !fs.existsSync('data/pack/server/script.dat')
-) {
+if (!fs.existsSync('data/pack/client/config') || !fs.existsSync('data/pack/server/script.dat')) {
     printInfo('Packing cache, please wait until you see the world is ready.');
 
     try {
@@ -27,10 +25,10 @@ if (
     }
 }
 
-if (Environment.EASY_STARTUP) {
-    new Worker('./src/login.ts');
-    new Worker('./src/friend.ts');
-    new Worker('./src/logger.ts');
+if (Environment.easyStartup) {
+    new Worker(new URL('./login.ts', import.meta.url));
+    new Worker(new URL('./friend.ts', import.meta.url));
+    new Worker(new URL('./logger.ts', import.meta.url));
 }
 
 await World.start();
@@ -41,10 +39,9 @@ tcpServer.start();
 await startWeb();
 await startManagementWeb();
 
-register.setDefaultLabels({ nodeId: Environment.NODE_ID });
+register.setDefaultLabels({ nodeId: Environment.node.id });
 collectDefaultMetrics({ register });
 
-// bun does not give us a signal to gracefully shut down in our dev mode...
 let exiting = false;
 function safeExit() {
     if (exiting) {

@@ -32,6 +32,7 @@ export default class SeqType extends ConfigType {
             const config = new SeqType(id);
             config.decodeType(server);
             config.decodeType(client);
+            config.postDecode();
 
             SeqType.configs[id] = config;
 
@@ -64,27 +65,29 @@ export default class SeqType extends ConfigType {
 
     // ----
 
+    frameCount: number = 0;
     frames: Int32Array | null = null;
     iframes: Int32Array | null = null;
     delay: Int32Array | null = null;
     loops: number = -1;
     walkmerge: Int32Array | null = null;
-    stretches: boolean = false;
+    reachforward: boolean = false;
     priority: number = 5;
     replaceheldleft: number = -1;
     replaceheldright: number = -1;
     maxloops: number = 99;
 
+    // precalculated for seqlength
     duration: number = 0;
 
     decode(code: number, dat: Packet) {
         if (code === 1) {
-            const count = dat.g1();
-            this.frames = new Int32Array(count);
-            this.iframes = new Int32Array(count);
-            this.delay = new Int32Array(count);
+            this.frameCount = dat.g1();
+            this.frames = new Int32Array(this.frameCount);
+            this.iframes = new Int32Array(this.frameCount);
+            this.delay = new Int32Array(this.frameCount);
 
-            for (let i = 0; i < count; i++) {
+            for (let i = 0; i < this.frameCount; i++) {
                 this.frames[i] = dat.g2();
 
                 this.iframes[i] = dat.g2();
@@ -115,7 +118,7 @@ export default class SeqType extends ConfigType {
 
             this.walkmerge[count] = 9999999;
         } else if (code === 4) {
-            this.stretches = true;
+            this.reachforward = true;
         } else if (code === 5) {
             this.priority = dat.g1();
         } else if (code === 6) {
@@ -128,6 +131,18 @@ export default class SeqType extends ConfigType {
             this.debugname = dat.gjstr();
         } else {
             throw new Error(`Unrecognized seq config code: ${code}`);
+        }
+    }
+
+    postDecode() {
+        if (this.frameCount === 0) {
+            this.frameCount = 1;
+            this.frames = new Int32Array(1);
+            this.frames[0] = -1;
+            this.iframes = new Int32Array(1);
+            this.iframes[0] = -1;
+            this.delay = new Int32Array(1);
+            this.delay[0] = -1;
         }
     }
 }

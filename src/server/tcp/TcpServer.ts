@@ -35,7 +35,9 @@ export default class TcpServer {
 
                     client.buffer(data);
 
-                    World.onClientData(client);
+                    if (client.state === 0) {
+                        World.onClientData(client);
+                    }
                 } catch (_) {
                     client.terminate();
                 }
@@ -67,6 +69,6 @@ export default class TcpServer {
             });
         });
 
-        this.tcp.listen(Environment.NODE_PORT, '0.0.0.0', () => {});
+        this.tcp.listen(Environment.node.port, '0.0.0.0', () => {});
     }
 }

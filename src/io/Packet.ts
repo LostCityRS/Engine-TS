@@ -229,17 +229,13 @@ export default class Packet extends DoublyLinkable {
 
     g3(): number {
         this.pos += 3;
-        return (this.data[this.pos - 3] << 16) +
-            (this.data[this.pos - 2] << 8) +
-            this.data[this.pos - 1];
+        return (this.data[this.pos - 3] << 16) + (this.data[this.pos - 2] << 8) + this.data[this.pos - 1];
     }
 
     g3s() {
         this.pos += 3;
-        const v = (this.data[this.pos - 3] << 16) +
-            (this.data[this.pos - 2] << 8) +
-            this.data[this.pos - 1];
-        return v > 0xFFFFFF ? v - 0x1000000 : v;
+        const v = (this.data[this.pos - 3] << 16) + (this.data[this.pos - 2] << 8) + this.data[this.pos - 1];
+        return v > 0xffffff ? v - 0x1000000 : v;
     }
 
     g4(): number {
@@ -286,6 +282,18 @@ export default class Packet extends DoublyLinkable {
     gdata(dest: Uint8Array, offset: number, length: number): void {
         dest.set(this.data.subarray(this.pos, this.pos + length), offset);
         this.pos += length;
+    }
+
+    gVarInt(): number {
+        let byte = this.view.getUint8(this.pos++);
+        let result = 0;
+
+        while ((byte & 0x80) !== 0) {
+            result = (result | (byte & 0x7f)) << 7;
+            byte = this.view.getUint8(this.pos++);
+        }
+
+        return (result | byte) >>> 0;
     }
 
     p1(value: number): void {
@@ -371,6 +379,26 @@ export default class Packet extends DoublyLinkable {
         } else {
             throw new Error('Error psmart out of range: ' + value);
         }
+    }
+
+    pVarInt(value: number) {
+        if ((value & 0xffffff80) != 0) {
+            if ((value & 0xffffc000) != 0) {
+                if ((value & 0xffe00000) != 0) {
+                    if ((value & 0xf0000000) != 0) {
+                        this.view.setUint8(this.pos++, (value >>> 28) | 0x80);
+                    }
+
+                    this.view.setUint8(this.pos++, (value >>> 21) | 0x80);
+                }
+
+                this.view.setUint8(this.pos++, (value >>> 14) | 0x80);
+            }
+
+            this.view.setUint8(this.pos++, (value >>> 7) | 0x80);
+        }
+
+        this.view.setUint8(this.pos++, value & 0x7f);
     }
 
     bitStart(): void {

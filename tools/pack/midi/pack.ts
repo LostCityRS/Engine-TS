@@ -1,35 +1,20 @@
 import fs from 'fs';
+import path from 'path';
 
 import BZip2 from '#/io/BZip2.js';
 import Environment from '#/util/Environment.js';
+import { listFilesExt } from '#tools/pack/Parse.js';
 import { shouldBuild } from '#tools/pack/PackFile.js';
 
 export function packClientMidi() {
-    if (!shouldBuild(`${Environment.BUILD_SRC_DIR}/jingles`, '', 'data/pack/client/jingles')) {
-        return;
+    for (const dir of ['jingles', 'songs']) {
+        if (!shouldBuild(`${Environment.build.srcDir}/${dir}`, '.mid', `data/pack/client/${dir}`)) {
+            continue;
+        }
+
+        fs.mkdirSync(`data/pack/client/${dir}`, { recursive: true });
+        for (const file of listFilesExt(`${Environment.build.srcDir}/${dir}`, '.mid')) {
+            fs.writeFileSync(`data/pack/client/${dir}/${path.basename(file)}`, BZip2.compress(fs.readFileSync(file), true));
+        }
     }
-
-    fs.mkdirSync('data/pack/client/jingles', { recursive: true });
-    fs.readdirSync(`${Environment.BUILD_SRC_DIR}/jingles`).forEach(f => {
-        // TODO: mtime-based check
-        if (fs.existsSync(`data/pack/client/jingles/${f}`)) {
-            return;
-        }
-
-        const data = fs.readFileSync(`${Environment.BUILD_SRC_DIR}/jingles/${f}`);
-        fs.writeFileSync(`data/pack/client/jingles/${f}`, BZip2.compress(data, true));
-    });
-
-    // ----
-
-    fs.mkdirSync('data/pack/client/songs', { recursive: true });
-    fs.readdirSync(`${Environment.BUILD_SRC_DIR}/songs`).forEach(f => {
-        // TODO: mtime-based check
-        if (fs.existsSync(`data/pack/client/songs/${f}`)) {
-            return;
-        }
-
-        const data = fs.readFileSync(`${Environment.BUILD_SRC_DIR}/songs/${f}`);
-        fs.writeFileSync(`data/pack/client/songs/${f}`, BZip2.compress(data, true));
-    });
 }

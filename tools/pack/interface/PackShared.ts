@@ -162,7 +162,7 @@ type Component = {
 export function packInterface() {
     const component: Record<number, Component> = {};
 
-    const interfaceOrder = loadOrder(`${Environment.BUILD_SRC_DIR}/pack/interface.order`);
+    const interfaceOrder = loadOrder(`${Environment.build.srcDir}/pack/interface.order`);
     for (let i = 0; i < interfaceOrder.length; i++) {
         const id = interfaceOrder[i];
 
@@ -173,7 +173,7 @@ export function packInterface() {
         };
     }
 
-    loadDir(`${Environment.BUILD_SRC_DIR}/scripts`, '.if', (src, file) => {
+    loadDir(`${Environment.build.srcDir}/scripts`, '.if', (src, file) => {
         const ifName = file.replace('.if', '');
         const ifId = InterfacePack.getByName(ifName);
 
@@ -193,7 +193,7 @@ export function packInterface() {
                 comName = line.substring(1, line.length - 1);
                 comId = InterfacePack.getByName(`${ifName}:${comName}`);
                 if (comId === -1 || typeof component[comId] === 'undefined') {
-                    throw new Error(`Missing component ID ${ifName}:${comName} in ${Environment.BUILD_SRC_DIR}/pack/interface.order`);
+                    throw new Error(`Missing component ID ${ifName}:${comName} in ${Environment.build.srcDir}/pack/interface.order`);
                 }
 
                 component[comId].root = ifName;

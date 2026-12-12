@@ -13,8 +13,4 @@ export default class DataLandEncoder extends ServerGameMessageEncoder<DataLand> 
         buf.p2(message.len);
         buf.pdata(message.data, 0, message.data.length);
     }
-
-    test(message: DataLand): number {
-        return 1 + 1 + 2 + 2 + message.data.length;
-    }
 }
