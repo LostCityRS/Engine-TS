@@ -267,7 +267,6 @@ export default class Midi {
             return;
         }
 
-        // const start = Date.now();
         this.lengths = new Array(count).fill(0);
 
         for (let i = 0; i < count; i++) {
@@ -285,9 +284,6 @@ export default class Midi {
 
             this.lengths[i] = length;
         }
-
-        // const elapsed = Date.now() - start;
-        // printInfo(`Loaded ${count} midi lengths in ${elapsed}ms.`);
     }
 
     static getLength(id: number): number {

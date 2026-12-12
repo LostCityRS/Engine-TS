@@ -8,11 +8,12 @@ import { packIdkConfigs, parseIdkConfig } from '#tools/pack/config/IdkConfig.js'
 import { packLocConfigs, parseLocConfig } from '#tools/pack/config/LocConfig.js';
 import { packNpcConfigs, parseNpcConfig } from '#tools/pack/config/NpcConfig.js';
 import { packObjConfigs, parseObjConfig } from '#tools/pack/config/ObjConfig.js';
-import { readConfigs, readDirTree, shouldBuildConfigOutput } from '#tools/pack/config/PackShared.js';
+import { loadConstants, readConfigs, readDirTree, shouldBuildConfigOutput } from '#tools/pack/config/PackShared.js';
 import { packSpotAnimConfigs, parseSpotAnimConfig } from '#tools/pack/config/SpotAnimConfig.js';
 import { ModelPack, shouldBuildFileAny } from '#tools/pack/PackFile.js';
 import { writeFileIfChanged } from '#tools/pack/FsCache.js';
 import { shouldRebuildInterfacePack } from '#tools/pack/interface/PackClient.js';
+import ParamType from '#/cache/config/ParamType.js';
 
 const MODEL_FLAG_CACHE_DIR = 'data/pack/.cache/model_flags';
 const MODEL_FLAG_GROUPS = ['idk', 'loc', 'npc', 'obj', 'spotanim', 'interface', 'map'] as const;
@@ -112,6 +113,8 @@ function shouldRefreshModelFlagGroup(group: ModelFlagGroup) {
 
 export async function rebuildModelFlags(modelFlags: number[]) {
     clearModelFlags(modelFlags);
+    ParamType.load('data/pack');
+    loadConstants();
 
     const dirTree = new Set<string>();
     readDirTree(dirTree, `${Environment.build.srcDir}/scripts`);

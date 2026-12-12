@@ -31,7 +31,7 @@ export default class Pix {
     ) {}
 
     static async unpackFull(jag: Jagfile, name: string, path: string, overrideName?: string) {
-        const all = [];
+        const all: Pix[] = [];
         for (let i = 0; i < 1000; i++) {
             const pix = Pix.unpackJag(jag, name, i);
             if (!pix) {
@@ -145,7 +145,7 @@ export default class Pix {
     }
 
     static unpackJagToPng(jag: Jagfile, name: string, sheetWidth: number = 0, sheetHeight: number = 0, preferHorizontal: boolean = true) {
-        const all = [];
+        const all: Pix[] = [];
 
         for (let i = 0; i < 1000; i++) {
             const pix = Pix.unpackJag(jag, name, i);
@@ -165,8 +165,69 @@ export default class Pix {
         }
 
         const count = all.length;
+        const cellWidth = all[0].width;
+        const cellHeight = all[0].height;
+
+        const buildSheet = (columns: number, rows: number) => {
+            const sheet = new Jimp({
+                width: columns * cellWidth,
+                height: rows * cellHeight,
+                color: 0xff00ffff
+            });
+
+            for (let index = 0; index < count; index++) {
+                sheet.blit({
+                    src: all[index].packPng(),
+                    x: (index % columns) * cellWidth,
+                    y: Math.floor(index / columns) * cellHeight,
+                    srcX: 0,
+                    srcY: 0,
+                    srcW: cellWidth,
+                    srcH: cellHeight
+                });
+            }
+
+            return sheet;
+        };
 
         if (!sheetWidth || !sheetHeight) {
+            const palette = all[0].palette;
+            const layouts: number[] = [];
+            for (let columns = 2; columns <= count; columns++) {
+                if (count % columns === 0) {
+                    layouts.push(columns);
+                }
+            }
+            layouts.sort((a, b) => Math.abs(a - count / a) - Math.abs(b - count / b) || b - a);
+
+            const sibling = name.replace(/\d+$/, '');
+            if (sibling !== name) {
+                const siblingSheet = Pix.unpackJagToPng(jag, sibling);
+                const siblingPix = Pix.unpackJag(jag, sibling);
+                if (siblingSheet && siblingPix) {
+                    const siblingColumns = siblingSheet.bitmap.width / siblingPix.width;
+                    if (layouts.includes(siblingColumns)) {
+                        layouts.splice(layouts.indexOf(siblingColumns), 1);
+                        layouts.unshift(siblingColumns);
+                    }
+                }
+            }
+
+            for (const columns of layouts) {
+                const sheet = buildSheet(columns, count / columns);
+                const seen = [0xff00ff];
+                for (let pos = 0; pos < sheet.bitmap.data.length && seen.length <= palette.length; pos += 4) {
+                    const rgb = (sheet.bitmap.data[pos] << 16) | (sheet.bitmap.data[pos + 1] << 8) | sheet.bitmap.data[pos + 2];
+                    if (rgb !== 0xff00ff && seen.indexOf(rgb) === -1) {
+                        seen.push(rgb);
+                    }
+                }
+
+                if (seen.length === palette.length && seen.every((rgb, i) => i === 0 || rgb === palette[i])) {
+                    return sheet;
+                }
+            }
+
             if (isPrime(count)) {
                 sheetWidth = count;
                 sheetHeight = 1;
@@ -199,33 +260,7 @@ export default class Pix {
             return null;
         }
 
-        const cellWidth = all[0].width;
-        const cellHeight = all[0].height;
-        const sheet = new Jimp({
-            width: sheetWidth * cellWidth,
-            height: sheetHeight * cellHeight,
-            color: 0xff00ffff
-        });
-
-        for (let index = 0; index < count; index++) {
-            const pix = all[index];
-            const img = pix.packPng();
-
-            const x = index % sheetWidth;
-            const y = Math.floor(index / sheetWidth);
-
-            sheet.blit({
-                src: img,
-                x: x * cellWidth,
-                y: y * cellHeight,
-                srcX: 0,
-                srcY: 0,
-                srcW: cellWidth,
-                srcH: cellHeight
-            });
-        }
-
-        return sheet;
+        return buildSheet(sheetWidth, sheetHeight);
     }
 
     packHeader(dat: Packet, index: Packet) {
