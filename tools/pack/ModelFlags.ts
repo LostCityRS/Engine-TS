@@ -2,7 +2,6 @@ import fs from 'fs';
 
 import Environment from '#/util/Environment.js';
 import Packet from '#/io/Packet.js';
-import ParamType from '#/cache/config/ParamType.js';
 import { packInterface } from '#tools/pack/interface/PackShared.js';
 import { collectMapModelFlags } from '#tools/pack/map/Pack.js';
 import { packIdkConfigs, parseIdkConfig } from '#tools/pack/config/IdkConfig.js';
@@ -14,6 +13,7 @@ import { packSpotAnimConfigs, parseSpotAnimConfig } from '#tools/pack/config/Spo
 import { ModelPack, shouldBuildFileAny } from '#tools/pack/PackFile.js';
 import { writeFileIfChanged } from '#tools/pack/FsCache.js';
 import { shouldRebuildInterfacePack } from '#tools/pack/interface/PackClient.js';
+import ParamType from '#/cache/config/ParamType.js';
 
 const MODEL_FLAG_CACHE_DIR = 'data/pack/.cache/model_flags';
 const MODEL_FLAG_GROUPS = ['idk', 'loc', 'npc', 'obj', 'spotanim', 'interface', 'map'] as const;
@@ -113,9 +113,8 @@ function shouldRefreshModelFlagGroup(group: ModelFlagGroup) {
 
 export async function rebuildModelFlags(modelFlags: number[]) {
     clearModelFlags(modelFlags);
-
-    loadConstants();
     ParamType.load('data/pack');
+    loadConstants();
 
     const dirTree = new Set<string>();
     readDirTree(dirTree, `${Environment.build.srcDir}/scripts`);

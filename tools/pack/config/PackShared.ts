@@ -320,6 +320,10 @@ export async function readConfigs(
 
 function noOp() {}
 
+export function shouldBuildConfigOutput(ext: string, out: string) {
+    return shouldBuild(`${Environment.build.srcDir}/scripts`, '.constant', out) || shouldBuild(`${Environment.build.srcDir}/scripts`, ext, out) || shouldBuildFileList(getConfigDependencyFiles(ext), out);
+}
+
 export function loadConstants() {
     CONSTANTS.clear();
 
@@ -349,10 +353,6 @@ export function loadConstants() {
             CONSTANTS.set(name, value);
         }
     });
-}
-
-export function shouldBuildConfigOutput(ext: string, out: string) {
-    return shouldBuild(`${Environment.build.srcDir}/scripts`, '.constant', out) || shouldBuild(`${Environment.build.srcDir}/scripts`, ext, out) || shouldBuildFileList(getConfigDependencyFiles(ext), out);
 }
 
 export async function packConfigs(cache: FileStream, modelFlags: number[]) {

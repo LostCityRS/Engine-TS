@@ -1,5 +1,5 @@
 <div align="center">
-    <h1>Lost City - November 23, 2004</h1>
+    <h1>Lost City - November 24, 2004</h1>
 </div>
 
 > [!NOTE]
