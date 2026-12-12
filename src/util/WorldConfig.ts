@@ -11,6 +11,7 @@ export interface WorldConfig {
     web: {
         port: number;
         allowedOrigin: string;
+        trustProxy: string;
         managementPort: number;
     };
     engine: {
@@ -85,6 +86,7 @@ export function createDefaultWorldConfig(): WorldConfig {
         web: {
             port: process.platform === 'win32' || process.platform === 'darwin' ? 80 : 8888,
             allowedOrigin: '',
+            trustProxy: '',
             managementPort: 8898
         },
         engine: {
@@ -226,6 +228,7 @@ function migrateFromLegacyEnv(defaults: WorldConfig, env: Record<string, string>
 
     config.web.port = tryParseInt(env.WEB_PORT, config.web.port);
     config.web.allowedOrigin = tryParseString(env.WEB_ALLOWED_ORIGIN, config.web.allowedOrigin);
+    config.web.trustProxy = tryParseString(env.WEB_TRUST_PROXY, config.web.trustProxy);
     config.web.managementPort = tryParseInt(env.WEB_MANAGEMENT_PORT, config.web.managementPort);
 
     config.engine.revision = tryParseInt(env.ENGINE_REVISION, config.engine.revision);
