@@ -4,7 +4,6 @@ import { basename } from 'path';
 import BlobStore from '#/io/BlobStore.js';
 import BZip2 from '#/io/BZip2.js';
 import Packet from '#/io/Packet.js';
-import { printDebug, printError } from '#/util/Logger.js';
 import { sameBytes } from '#tools/pack/core/Bin.js';
 import { Build, MapPart } from '#tools/pack/core/Packer.js';
 
@@ -321,11 +320,7 @@ export function packMaps(b: Build, maps: BlobStore): Set<string> {
         }
 
         if (mismatched.length > 0) {
-            printError(mismatched.length > 1 ? 'Maps do not match the original cache:' : 'Map does not match the original cache:');
-            for (const name of mismatched) {
-                printDebug(name);
-            }
-            throw new Error('maps checksum mismatch!\nYou can disable this safety check by setting build.verify to false in data/config/world.json');
+            throw new Error(`Maps do not match the original cache: ${mismatched.join(', ')}\nYou can disable this safety check by setting build.verify to false in data/config/world.json`);
         }
     }
 

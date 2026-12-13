@@ -5,7 +5,7 @@ export class LoginClient extends InternalClient {
     private nodeId = 0;
 
     constructor(nodeId: number) {
-        super(Environment.login.host, Environment.login.port);
+        super('login', Environment.login.host, Environment.login.port);
 
         this.nodeId = nodeId;
     }

@@ -1,8 +1,8 @@
 import fs from 'fs';
 import { basename } from 'path';
 
-import { printDebug, printError } from '#/util/Logger.js';
 import { declareIds, packConfigs } from '#tools/pack/config/Configs.js';
+import IdPack from '#tools/pack/core/IdPack.js';
 import { Build, SOURCE_ROOTS } from '#tools/pack/core/Packer.js';
 import { declareInterfaces, packInterfaces } from '#tools/pack/interface/Interfaces.js';
 import { openMapStore, packMaps } from '#tools/pack/map/Maps.js';
@@ -86,11 +86,7 @@ function declareFileIds(b: Build): void {
         }
 
         if (b.opts.verify) {
-            printError(`Missing ${type} pack IDs for:`);
-            for (const name of added) {
-                printDebug(name);
-            }
-            throw new Error(`You may need to edit ${b.src}/pack/${type}.pack`);
+            throw new Error(`Missing ${type} IDs in ${b.src}/pack/${type}.pack: ${added.flat().join(', ')}`);
         }
 
         const gone = Array.from(b.removed).filter(inRoots);
@@ -118,6 +114,31 @@ function declareFileIds(b: Build): void {
     }
 }
 
+function logPackChanges(b: Build, pack: IdPack, oldText: string): void {
+    const old = new IdPack(pack.type, '');
+    old.parse(oldText);
+
+    const added: string[] = [];
+    const renamed: string[] = [];
+    for (const [id, name] of pack.byId) {
+        const prev = old.getById(id);
+        if (!prev) {
+            added.push(name);
+        } else if (prev !== name) {
+            renamed.push(`${prev} to ${name}`);
+        }
+    }
+
+    for (const [verb, list] of [
+        ['Added', added],
+        ['Renamed', renamed]
+    ] as const) {
+        if (list.length > 0) {
+            b.log(`${verb} ${list.length} ${pack.type} ID${list.length === 1 ? '' : 's'}: ${list.slice(0, 10).join(', ')}${list.length > 10 ? ', ...' : ''}`);
+        }
+    }
+}
+
 function savePacks(b: Build): void {
     for (const [rel, text] of b.pending) {
         fs.writeFileSync(`${b.src}/${rel}`, text);
@@ -125,8 +146,13 @@ function savePacks(b: Build): void {
     }
 
     for (const [type, pack] of b.packer.packs) {
+        const oldText = pack.text;
         if (pack.save()) {
             b.refreshStamp(`pack/${type}.pack`);
+            // category and script IDs are only used by the server
+            if (!b.opts.verify && type !== 'category' && type !== 'script') {
+                logPackChanges(b, pack, oldText);
+            }
         }
 
         if (b.store.getText(`pk/${type}`) !== pack.text) {

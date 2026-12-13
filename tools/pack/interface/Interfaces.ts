@@ -1,7 +1,6 @@
 import { basename, dirname } from 'path';
 
 import Packet from '#/io/Packet.js';
-import { printError } from '#/util/Logger.js';
 import { BinReader, BinWriter, sameBytes } from '#tools/pack/core/Bin.js';
 import { buildJag } from '#tools/pack/core/Jag.js';
 import { Build, hashBytes } from '#tools/pack/core/Packer.js';
@@ -67,12 +66,19 @@ function lookup<T>(table: Record<string, T>, key: string | number | undefined, f
     return typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : fallback;
 }
 
-function encodeComponent(b: Build, ctx: UnitContext, com: Component, children: Component[], out: Packet): void {
+function encodeComponent(b: Build, ctx: UnitContext, source: string, com: Component, children: Component[], out: Packet): void {
     const src = com.src;
     const id = (type: string, name: string) => {
         const value = b.pack(type).getByName(name);
         if (value === -1) {
             ctx.dep(`neg:${type}:${name}`);
+        }
+        return value;
+    };
+    const link = (type: string, name: string) => {
+        const value = id(type, name);
+        if (value === -1) {
+            throw new Error(`${source}: unknown ${type} '${name}'`);
         }
         return value;
     };
@@ -145,33 +151,21 @@ function encodeComponent(b: Build, ctx: UnitContext, com: Component, children: C
                     break;
                 case 'inv_count':
                 case 'inv_contains': {
-                    const comLink = id('interface', parts[1]);
-                    if (comLink === -1) {
-                        printError(`${com.root} invalid lookup ${parts[1]}`);
-                    }
+                    const comLink = link('interface', parts[1]);
 
-                    const objLink = id('obj', parts[2]);
-                    if (objLink === -1) {
-                        printError(`${com.root} invalid lookup ${parts[2]}`);
-                    }
+                    const objLink = link('obj', parts[2]);
 
                     out.p2(comLink);
                     out.p2(objLink);
                     break;
                 }
                 case 'pushvar': {
-                    const varpLink = id('varp', parts[1]);
-                    if (varpLink === -1) {
-                        printError(`${com.root} invalid lookup ${parts[1]}`);
-                    }
+                    const varpLink = link('varp', parts[1]);
                     out.p2(varpLink);
                     break;
                 }
                 case 'testbit': {
-                    const varpLink = id('varp', parts[1]);
-                    if (varpLink === -1) {
-                        printError(`${com.root} invalid lookup ${parts[1]}`);
-                    }
+                    const varpLink = link('varp', parts[1]);
                     out.p2(varpLink);
                     out.p2(parseInt(parts[2]));
                     break;
@@ -261,10 +255,7 @@ function encodeComponent(b: Build, ctx: UnitContext, com: Component, children: C
     if (comType === 6) {
         for (const key of ['model', 'activemodel']) {
             if (src[key]) {
-                const modelId = id('model', src[key] as string);
-                if (modelId === -1) {
-                    throw new Error(`\nError packing interfaces\n${com.root} Invalid ${key}: ${src[key]}`);
-                }
+                const modelId = link('model', src[key] as string);
                 out.p2(modelId + 0x100);
             } else {
                 out.p1(0);
@@ -273,10 +264,7 @@ function encodeComponent(b: Build, ctx: UnitContext, com: Component, children: C
 
         for (const key of ['anim', 'activeanim']) {
             if (src[key]) {
-                const seqId = id('seq', src[key] as string);
-                if (seqId === -1) {
-                    throw new Error(`\nError packing interfaces\n${com.root} Invalid ${key}: ${src[key]}`);
-                }
+                const seqId = link('seq', src[key] as string);
                 out.p2(seqId + 0x100);
             } else {
                 out.p1(0);
@@ -510,12 +498,12 @@ function encodeFile(b: Build, file: string, order: Set<number>, scratch: Packet)
         if (key === 'layer') {
             const layerId = pack.getByName(`${ifName}:${value}`);
             if (layerId === -1 || !order.has(layerId)) {
-                throw new Error(`ERROR: Layer ${ifName}:${value} does not exist`);
+                throw new Error(`${b.src}/${file}: layer ${ifName}:${value} does not exist`);
             }
 
             const layer = get(layerId);
             if (layer.children.indexOf(comId) !== -1) {
-                throw new Error(`ERROR: Layer ${ifName}:${value} already has ${comName} as a child`);
+                throw new Error(`${b.src}/${file}: layer ${ifName}:${value} already has ${comName} as a child`);
             }
 
             layer.children.push(comId);
@@ -533,6 +521,7 @@ function encodeFile(b: Build, file: string, order: Set<number>, scratch: Packet)
         encodeComponent(
             b,
             ctx,
+            `${b.src}/${file} [${pack.getById(id)}]`,
             com,
             com.children.map(child => get(child)),
             scratch
@@ -627,7 +616,7 @@ export function packInterfaces(b: Build): void {
             let entry = entries.get(id);
             if (!entry) {
                 scratch.pos = 0;
-                encodeComponent(b, ctx, { root: null, children: [], src: {} }, [], scratch);
+                encodeComponent(b, ctx, `${b.src}/pack/interface.order [${id}]`, { root: null, children: [], src: {} }, [], scratch);
                 entry = { id, root: '', overlay: false, body: scratch.data.slice(0, scratch.pos) };
             }
             bodies[i] = entry.body;

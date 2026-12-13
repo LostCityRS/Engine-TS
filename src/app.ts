@@ -1,12 +1,13 @@
 import fs from 'fs';
 import { Worker } from 'worker_threads';
 
+import kleur from 'kleur';
 import { collectDefaultMetrics, register } from 'prom-client';
 
 import World from '#/engine/World.js';
 import TcpServer from '#/server/tcp/TcpServer.js';
 import Environment from '#/util/Environment.js';
-import { printError, printInfo } from '#/util/Logger.js';
+import { printError, printException, printFatalError, printInfo } from '#/util/Logger.js';
 import { startManagementWeb, startWeb } from '#/web.js';
 
 if (!fs.existsSync('data/pack/client/config') || !fs.existsSync('data/pack/server/script.dat') || !fs.statSync('data/pack/server/maps', { throwIfNoEntry: false })?.isFile()) {
@@ -41,11 +42,17 @@ if (Environment.easyStartup) {
 
 await World.start();
 
-const tcpServer = new TcpServer();
-tcpServer.start();
+try {
+    const tcpServer = new TcpServer();
+    await tcpServer.start();
 
-await startWeb();
-await startManagementWeb();
+    await startWeb();
+    await startManagementWeb();
+} catch (err) {
+    printFatalError(`Could not open a server port: ${err instanceof Error ? err.message : err}`);
+}
+
+printInfo(kleur.green().bold('World ready') + kleur.white().bold(`: Visit http://localhost${Environment.web.port === 80 ? '' : `:${Environment.web.port}`}/rs2.cgi`));
 
 register.setDefaultLabels({ nodeId: Environment.node.id });
 collectDefaultMetrics({ register });
@@ -64,9 +71,9 @@ process.on('SIGINT', safeExit);
 process.on('SIGTERM', safeExit);
 
 process.on('uncaughtException', function (err) {
-    console.error(err, 'Uncaught exception');
+    printException('Uncaught exception', err);
 });
 
-process.on('unhandledRejection', (reason, promise) => {
-    console.error({ promise, reason }, 'Unhandled Rejection at: Promise');
+process.on('unhandledRejection', reason => {
+    printException('Unhandled rejection', reason);
 });

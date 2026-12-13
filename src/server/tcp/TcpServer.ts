@@ -14,7 +14,7 @@ export default class TcpServer {
         this.tcp = net.createServer();
     }
 
-    start() {
+    start(): Promise<void> {
         this.tcp.on('connection', (s: net.Socket) => {
             s.setTimeout(30000);
             s.setNoDelay(true);
@@ -69,6 +69,9 @@ export default class TcpServer {
             });
         });
 
-        this.tcp.listen(Environment.node.port, '0.0.0.0', () => {});
+        return new Promise((resolve, reject) => {
+            this.tcp.once('error', reject);
+            this.tcp.listen(Environment.node.port, '0.0.0.0', () => resolve());
+        });
     }
 }
