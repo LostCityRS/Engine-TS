@@ -2,6 +2,7 @@ import fs from 'fs';
 import fsp from 'fs/promises';
 
 import * as bcrypt from 'bcrypt-ts';
+import { sql } from 'kysely';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import { db, toDbDate } from '#/db/query.js';
@@ -26,8 +27,8 @@ async function updateHiscores(account: { id: number; staffmodlevel: number; bann
         return;
     }
 
-    const insert = [];
-    const update = [];
+    const insert: { account_id: number; profile: string; type: number; level: number; value: number }[] = [];
+    const update: { type: number; level: number; value: number }[] = [];
 
     let totalXp = 0;
     let totalLevel = 0;
@@ -67,28 +68,32 @@ async function updateHiscores(account: { id: number; staffmodlevel: number; bann
             .execute();
     }
 
+    const types: number[] = [];
     for (let stat = 0; stat < player.stats.length; stat++) {
-        if (!PlayerStatEnabled[stat]) {
-            continue;
+        if (PlayerStatEnabled[stat] && player.baseLevels[stat] >= 15) {
+            types.push(stat + 1);
         }
+    }
 
-        if (player.baseLevels[stat] >= 15) {
-            const hiscoreType = stat + 1;
+    if (types.length > 0) {
+        const rows = await db.selectFrom('hiscore').select(['type', 'value']).where('account_id', '=', account.id).where('type', 'in', types).where('profile', '=', profile).execute();
+        const current = new Map(rows.map(row => [row.type, row.value]));
 
-            // todo: can we upsert in kysely?
-            const existing = await db.selectFrom('hiscore').select('type').select('value').where('account_id', '=', account.id).where('type', '=', hiscoreType).where('profile', '=', profile).executeTakeFirst();
-            if (existing && existing.value !== player.stats[stat]) {
-                update.push({
-                    type: hiscoreType,
-                    level: player.baseLevels[stat],
-                    value: player.stats[stat],
-                    date: toDbDate(new Date())
-                });
-            } else if (!existing) {
+        for (const type of types) {
+            const stat = type - 1;
+            const value = current.get(type);
+
+            if (typeof value === 'undefined') {
                 insert.push({
                     account_id: account.id,
                     profile,
-                    type: hiscoreType,
+                    type,
+                    level: player.baseLevels[stat],
+                    value: player.stats[stat]
+                });
+            } else if (value !== player.stats[stat]) {
+                update.push({
+                    type,
                     level: player.baseLevels[stat],
                     value: player.stats[stat]
                 });
@@ -100,9 +105,31 @@ async function updateHiscores(account: { id: number; staffmodlevel: number; bann
         await db.insertInto('hiscore').values(insert).execute();
     }
 
-    // todo: batch update query?
-    for (let i = 0; i < update.length; i++) {
-        await db.updateTable('hiscore').set(update[i]).where('account_id', '=', account.id).where('type', '=', update[i].type).where('profile', '=', profile).execute();
+    if (update.length > 0) {
+        const levels = sql.join(
+            update.map(row => sql`when ${row.type} then ${row.level}`),
+            sql` `
+        );
+        const values = sql.join(
+            update.map(row => sql`when ${row.type} then ${row.value}`),
+            sql` `
+        );
+
+        await db
+            .updateTable('hiscore')
+            .set({
+                level: sql<number>`case ${sql.ref('type')} ${levels} end`,
+                value: sql<number>`case ${sql.ref('type')} ${values} end`,
+                date: toDbDate(new Date())
+            })
+            .where('account_id', '=', account.id)
+            .where(
+                'type',
+                'in',
+                update.map(row => row.type)
+            )
+            .where('profile', '=', profile)
+            .execute();
     }
 }
 

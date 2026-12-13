@@ -229,17 +229,13 @@ export default class Packet extends DoublyLinkable {
 
     g3(): number {
         this.pos += 3;
-        return (this.data[this.pos - 3] << 16) +
-            (this.data[this.pos - 2] << 8) +
-            this.data[this.pos - 1];
+        return (this.data[this.pos - 3] << 16) + (this.data[this.pos - 2] << 8) + this.data[this.pos - 1];
     }
 
     g3s() {
         this.pos += 3;
-        const v = (this.data[this.pos - 3] << 16) +
-            (this.data[this.pos - 2] << 8) +
-            this.data[this.pos - 1];
-        return v > 0xFFFFFF ? v - 0x1000000 : v;
+        const v = (this.data[this.pos - 3] << 16) + (this.data[this.pos - 2] << 8) + this.data[this.pos - 1];
+        return v > 0xffffff ? v - 0x1000000 : v;
     }
 
     g4(): number {
@@ -293,7 +289,7 @@ export default class Packet extends DoublyLinkable {
         let result = 0;
 
         while ((byte & 0x80) !== 0) {
-            result = (result | (byte & 0x7F)) << 7;
+            result = (result | (byte & 0x7f)) << 7;
             byte = this.view.getUint8(this.pos++);
         }
 
@@ -350,7 +346,7 @@ export default class Packet extends DoublyLinkable {
 
     pdata(src: Uint8Array, offset: number, length: number): void {
         this.data.set(src.subarray(offset, offset + length), this.pos);
-        this.pos += length - offset;
+        this.pos += length;
     }
 
     psize4(size: number): void {
@@ -386,10 +382,10 @@ export default class Packet extends DoublyLinkable {
     }
 
     pVarInt(value: number) {
-        if ((value & 0xFFFFFF80) != 0) {
-            if ((value & 0xFFFFC000) != 0) {
-                if ((value & 0xFFE00000) != 0) {
-                    if ((value & 0xF0000000) != 0) {
+        if ((value & 0xffffff80) != 0) {
+            if ((value & 0xffffc000) != 0) {
+                if ((value & 0xffe00000) != 0) {
+                    if ((value & 0xf0000000) != 0) {
                         this.view.setUint8(this.pos++, (value >>> 28) | 0x80);
                     }
 
@@ -402,7 +398,7 @@ export default class Packet extends DoublyLinkable {
             this.view.setUint8(this.pos++, (value >>> 7) | 0x80);
         }
 
-        this.view.setUint8(this.pos++, value & 0x7F);
+        this.view.setUint8(this.pos++, value & 0x7f);
     }
 
     bitStart(): void {
