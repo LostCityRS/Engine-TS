@@ -36,7 +36,7 @@ import ScriptState from '#/engine/script/ScriptState.js';
 import ServerTriggerType from '#/engine/script/ServerTriggerType.js';
 import World from '#/engine/World.js';
 import LinkList from '#/datastruct/LinkList.js';
-import { printError } from '#/util/Logger.js';
+import { printException } from '#/util/Logger.js';
 
 export default class Npc extends PathingEntity {
     // constructor properties
@@ -143,8 +143,7 @@ export default class Npc extends PathingEntity {
             } catch (err) {
                 // there was an error adding or removing them, try again next tick...
                 // ex: server is full on npc IDs (did we have a leak somewhere?) and we don't want to re-use the last ID (syncing related)
-                printError(`[World] NPC type:${this.type} lifecycle:${this.lifecycle} ID:${this.nid}`);
-                console.error(err);
+                printException(`Failed to respawn or despawn NPC ${NpcType.get(this.type).debugname ?? this.type} (nid ${this.nid})`, err);
                 this.setLifeCycle(1);
             }
         }

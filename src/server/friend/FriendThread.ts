@@ -2,6 +2,7 @@ import { parentPort } from 'worker_threads';
 
 import { FriendClient, FriendsServerOpcodes } from '#/server/friend/FriendServer.js';
 import Environment from '#/util/Environment.js';
+import { printError, printException } from '#/util/Logger.js';
 
 const client = new FriendClient(Environment.node.id);
 
@@ -17,7 +18,7 @@ parentPort.on('message', async msg => {
         if (!parentPort) throw new Error('This file must be run as a worker thread.');
         await handleRequests(parentPort, msg);
     } catch (err) {
-        console.error(err);
+        printException(`Friend thread failed to handle ${msg.type}`, err);
     }
 });
 
@@ -101,7 +102,7 @@ async function handleRequests(_parentPort: ParentPort, msg: any) {
             break;
         }
         default:
-            console.error('Unknown message type: ' + msg.type);
+            printError(`Friend thread received unknown message type ${msg.type}`);
             break;
     }
 }

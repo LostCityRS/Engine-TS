@@ -3,6 +3,8 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 
 import { CompiledQuery, type DatabaseConnection, type Driver, type QueryResult } from 'kysely';
 
+import { printException } from '#/util/Logger.js';
+
 import type { NodeSqliteDialectConfig } from './NodeSqliteDialectConfig.js';
 
 type NodeSqliteError = Error & {
@@ -13,10 +15,6 @@ type NodeSqliteError = Error & {
 
 function isSqliteBusyError(err: unknown): err is NodeSqliteError {
     return typeof err === 'object' && err !== null && (err as NodeSqliteError).code === 'ERR_SQLITE_ERROR' && (err as NodeSqliteError).errcode === 5;
-}
-
-function isSqliteError(err: unknown): err is NodeSqliteError {
-    return typeof err === 'object' && err !== null && (err as NodeSqliteError).code === 'ERR_SQLITE_ERROR';
 }
 
 function bindParameters(parameters: readonly unknown[]): SQLInputValue[] {
@@ -80,6 +78,7 @@ class NodeSqliteConnection implements DatabaseConnection {
     }
 
     async executeQuery<O>(compiledQuery: CompiledQuery): Promise<QueryResult<O>> {
+        let failure: unknown;
         for (let retry = 0; retry < 3; retry++) {
             try {
                 const { sql, parameters } = compiledQuery;
@@ -100,20 +99,15 @@ class NodeSqliteConnection implements DatabaseConnection {
                     rows: []
                 };
             } catch (err) {
-                if (isSqliteBusyError(err)) {
-                    await sleep(100);
-                    continue;
-                } else if (isSqliteError(err)) {
-                    console.error(err.message);
-                    break;
-                } else {
-                    console.error(err);
+                failure = err;
+                if (!isSqliteBusyError(err)) {
                     break;
                 }
+                await sleep(100);
             }
         }
 
-        console.warn('executeQuery failed');
+        printException(`Query failed (${compiledQuery.sql})`, failure);
         return {
             insertId: 0n,
             numAffectedRows: 0n,
