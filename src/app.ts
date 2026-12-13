@@ -3,19 +3,27 @@ import { Worker } from 'worker_threads';
 
 import { collectDefaultMetrics, register } from 'prom-client';
 
-import { packAll } from '#tools/pack/PackAll.js';
 import World from '#/engine/World.js';
 import TcpServer from '#/server/tcp/TcpServer.js';
 import Environment from '#/util/Environment.js';
 import { printError, printInfo } from '#/util/Logger.js';
 import { startManagementWeb, startWeb } from '#/web.js';
 
-if (!fs.existsSync('data/pack/client/config') || !fs.existsSync('data/pack/server/script.dat')) {
+if (!fs.existsSync('data/pack/client/config') || !fs.existsSync('data/pack/server/script.dat') || !fs.statSync('data/pack/server/maps', { throwIfNoEntry: false })?.isFile()) {
     printInfo('Packing cache, please wait until you see the world is ready.');
 
     try {
-        // todo: different logic so the main thread doesn't have to load pack files
-        await packAll();
+        const { default: Packer } = await import('#tools/pack/core/Packer.js');
+        const packer = new Packer({
+            src: Environment.build.srcDir,
+            out: 'data/pack',
+            verify: Environment.build.verify,
+            verifyFolder: Environment.build.verifyFolder,
+            verifyPack: Environment.build.verifyPack,
+            log: printInfo
+        });
+        await packer.build();
+        packer.reset();
     } catch (err) {
         if (err instanceof Error) {
             printError(err);

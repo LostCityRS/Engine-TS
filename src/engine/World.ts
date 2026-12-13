@@ -92,6 +92,7 @@ import {
     trackSessionEventsPublished
 } from '#/server/Metrics.js';
 import Environment from '#/util/Environment.js';
+import type { MapChange } from '#tools/pack/core/Packer.js';
 import { fromBase37, toBase37, toSafeName } from '#/util/JString.js';
 import LinkList from '#/datastruct/LinkList.js';
 import { printDebug, printError, printInfo } from '#/util/Logger.js';
@@ -130,6 +131,7 @@ class World {
 
     private static readonly TIMEOUT_NO_CONNECTION: number = 50; // 30s with no connection (16 ticks in osrs)
     private static readonly TIMEOUT_NO_RESPONSE: number = 100; // 60s without any response
+    private static readonly MAP_UPDATE_TICKS: number = 9;
 
     // the game/zones map
     readonly gameMap: GameMap = new GameMap(Environment.node.members);
@@ -164,6 +166,8 @@ class World {
     currentTick: number = 0; // the current tick of the game world.
     nextTick: number = 0; // the next time the game world should tick.
     shutdownTick: number = -1;
+    mapUpdateTick: number = -1;
+    readonly mapUpdatePlayers: Set<Player> = new Set();
     pmCount: number = 1; // can't be 0 as clients will ignore the pm, their array is filled with 0 as default
 
     vars: Int32Array = new Int32Array(); // var shared
@@ -203,91 +207,103 @@ class World {
         return this.shutdownTick != -1 && this.currentTick >= this.shutdownTick - 50;
     }
 
-    reload(clearInvs: boolean = true): void {
-        VarPlayerType.load('data/pack');
-        ParamType.load('data/pack');
-        ObjType.load('data/pack');
-        LocType.load('data/pack');
-        NpcType.load('data/pack');
-        IdkType.load('data/pack');
-        SeqFrame.load('data/pack');
-        SeqType.load('data/pack');
-        SpotanimType.load('data/pack');
-        CategoryType.load('data/pack');
-        EnumType.load('data/pack');
-        StructType.load('data/pack');
-        InvType.load('data/pack');
+    reload(clearInvs: boolean = true, changed: Set<string> | null = null): void {
+        const has = (tag: string) => changed === null || changed.has(tag);
 
-        if (clearInvs) {
-            this.invs.clear();
-            for (let id = 0; id < InvType.count; id++) {
-                const inv = InvType.get(id);
+        if (has('varp')) VarPlayerType.load('data/pack');
+        if (has('param')) ParamType.load('data/pack');
+        if (has('obj')) ObjType.load('data/pack');
+        if (has('loc')) LocType.load('data/pack');
+        if (has('npc')) NpcType.load('data/pack');
+        if (has('idk')) IdkType.load('data/pack');
+        if (has('frame')) SeqFrame.load('data/pack');
+        if (has('frame') || has('seq')) SeqType.load('data/pack');
+        if (has('spotanim')) SpotanimType.load('data/pack');
+        if (has('category')) CategoryType.load('data/pack');
+        if (has('enum')) EnumType.load('data/pack');
+        if (has('struct')) StructType.load('data/pack');
 
-                if (inv.scope === InvType.SCOPE_SHARED) {
-                    this.invs.add(Inventory.fromType(id));
-                } else if (inv.scope === InvType.SCOPE_TEMP) {
-                    for (const player of this.playerLoop.all()) {
-                        if (player.invs.has(id)) {
-                            player.invs.delete(id);
+        if (has('inv')) {
+            InvType.load('data/pack');
+
+            if (clearInvs) {
+                this.invs.clear();
+                for (let id = 0; id < InvType.count; id++) {
+                    const inv = InvType.get(id);
+
+                    if (inv.scope === InvType.SCOPE_SHARED) {
+                        this.invs.add(Inventory.fromType(id));
+                    } else if (inv.scope === InvType.SCOPE_TEMP) {
+                        for (const player of this.playerLoop.all()) {
+                            if (player.invs.has(id)) {
+                                player.invs.delete(id);
+                            }
                         }
                     }
                 }
             }
         }
 
-        MesanimType.load('data/pack');
-        DbTableType.load('data/pack');
-        DbRowType.load('data/pack');
-        DbTableIndex.init();
-        HuntType.load('data/pack');
-        VarNpcType.load('data/pack');
-        VarSharedType.load('data/pack');
+        if (has('mesanim')) MesanimType.load('data/pack');
+        if (has('dbtable')) DbTableType.load('data/pack');
+        if (has('dbrow')) DbRowType.load('data/pack');
+        if (has('dbtable') || has('dbrow')) DbTableIndex.init();
+        if (has('hunt')) HuntType.load('data/pack');
+        if (has('varn')) VarNpcType.load('data/pack');
 
-        if (this.vars.length !== VarSharedType.count) {
-            const old = this.vars;
-            this.vars = new Int32Array(VarSharedType.count);
-            for (let i = 0; i < VarSharedType.count && i < old.length; i++) {
-                this.vars[i] = old[i];
-            }
+        if (has('vars')) {
+            VarSharedType.load('data/pack');
+            if (this.vars.length !== VarSharedType.count) {
+                const old = this.vars;
+                this.vars = new Int32Array(VarSharedType.count);
+                for (let i = 0; i < VarSharedType.count && i < old.length; i++) {
+                    this.vars[i] = old[i];
+                }
 
-            const oldString = this.varsString;
-            this.varsString = new Array(VarSharedType.count);
-            for (let i = 0; i < VarSharedType.count && i < old.length; i++) {
-                this.varsString[i] = oldString[i];
-            }
+                const oldString = this.varsString;
+                this.varsString = new Array(VarSharedType.count);
+                for (let i = 0; i < VarSharedType.count && i < old.length; i++) {
+                    this.varsString[i] = oldString[i];
+                }
 
-            for (let i = 0; i < this.vars.length; i++) {
-                const varsh = VarSharedType.get(i);
-                if (varsh.type === ScriptVarType.STRING) {
-                    // todo: "null"? another value?
-                    continue;
-                } else {
-                    this.vars[i] = varsh.type === ScriptVarType.INT ? 0 : -1;
+                for (let i = 0; i < this.vars.length; i++) {
+                    const varsh = VarSharedType.get(i);
+                    if (varsh.type === ScriptVarType.STRING) {
+                        // todo: "null"? another value?
+                        continue;
+                    } else {
+                        this.vars[i] = varsh.type === ScriptVarType.INT ? 0 : -1;
+                    }
                 }
             }
         }
 
-        Component.load('data/pack');
+        if (has('interface')) Component.load('data/pack');
 
-        const count = ScriptProvider.load('data/pack');
-        if (Environment.node.debug) {
-            if (count === -1) {
-                this.broadcastMes('There was an issue while reloading scripts.');
+        if (has('script')) {
+            const count = ScriptProvider.load('data/pack');
+            if (Environment.node.debug) {
+                if (count === -1) {
+                    this.broadcastMes('There was an issue while reloading scripts.');
+                } else {
+                    this.broadcastMes(`Loaded ${count} scripts.`);
+                }
             } else {
-                this.broadcastMes(`Loaded ${count} scripts.`);
-            }
-        } else {
-            if (count === -1) {
-                printError('There was an issue while reloading scripts.');
-            } else {
-                printDebug(`Loaded ${count} scripts.`);
+                if (count === -1) {
+                    printError('There was an issue while reloading scripts.');
+                } else {
+                    printDebug(`Loaded ${count} scripts.`);
+                }
             }
         }
 
-        // todo: check if any jag files changed (transmitted) then reload crcs, instead of always
-        makeCrcs();
+        if (has('client')) {
+            makeCrcs();
+        }
 
-        preloadClient();
+        if (has('preload')) {
+            preloadClient();
+        }
     }
 
     async start(skipMaps = false, startCycle = true): Promise<void> {
@@ -418,6 +434,10 @@ class World {
 
             if (this.shutdown) {
                 this.processShutdown();
+            }
+
+            if (this.mapUpdateTick !== -1 && tick >= this.mapUpdateTick) {
+                this.processMapUpdate();
             }
 
             if (tick % World.PLAYER_SAVERATE === 0 && tick > 0) {
@@ -738,7 +758,7 @@ class World {
 
         for (const player of this.playerLoop.all()) {
             let force = false;
-            if (this.shutdown || this.currentTick - player.lastResponse >= World.TIMEOUT_NO_RESPONSE) {
+            if (this.shutdown || this.currentTick - player.lastResponse >= World.TIMEOUT_NO_RESPONSE || (this.mapUpdateTick !== -1 && this.currentTick >= this.mapUpdateTick && this.mapUpdatePlayers.has(player))) {
                 // world shutdown or x-logged / timed out for 60s: force logout
                 player.loggingOut = true;
                 force = true;
@@ -1226,6 +1246,52 @@ class World {
         }
     }
 
+    private processMapUpdate(): void {
+        for (const player of this.mapUpdatePlayers) {
+            if (player.slot === -1 || this.players[player.slot] !== player) {
+                this.mapUpdatePlayers.delete(player);
+                continue;
+            }
+
+            player.loggingOut = true;
+            if (isClientConnected(player)) {
+                player.addSessionLog(LoggerEventType.ENGINE, 'Logged out for map update');
+                player.logout();
+                player.client.close();
+            }
+        }
+
+        if (this.mapUpdatePlayers.size === 0) {
+            this.mapUpdateTick = -1;
+        }
+    }
+
+    applyMapChanges(maps: [string, MapChange][]): void {
+        let client = false;
+        for (const [xz, change] of maps) {
+            if (change.m || change.l) {
+                client = true;
+            }
+            try {
+                this.gameMap.applyMapChange(xz, change);
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        if (!client) {
+            return;
+        }
+
+        this.mapUpdateTick = this.currentTick + World.MAP_UPDATE_TICKS;
+        for (const player of this.playerLoop.all()) {
+            this.mapUpdatePlayers.add(player);
+        }
+        for (const player of this.mapUpdatePlayers) {
+            player.write(new UpdateRebootTimer(World.MAP_UPDATE_TICKS));
+        }
+    }
+
     private savePlayers(): void {
         for (const player of this.playerLoop.all()) {
             this.loginThread.postMessage({
@@ -1321,6 +1387,13 @@ class World {
         } else if (npc.lifecycle === EntityLifeCycle.RESPAWN && duration > -1) {
             npc.setLifeCycle(adjustedDuration);
         }
+    }
+
+    removeStaticNpc(npc: Npc): void {
+        this.removeNpc(npc, -1);
+        rsbuf.removeNpc(npc.nid);
+        this.npcs.remove(npc.nid);
+        npc.cleanup();
     }
 
     getLoc(x: number, z: number, level: number, locId: number): Loc | null {
@@ -1754,7 +1827,11 @@ class World {
         this.devThread.on('message', msg => {
             try {
                 if (msg.type === 'dev_reload') {
-                    this.reload();
+                    try {
+                        this.reload(true, new Set(msg.changed));
+                    } finally {
+                        this.applyMapChanges(msg.maps);
+                    }
                 } else if (msg.type === 'dev_failure') {
                     if (msg.error) {
                         console.error(msg.error);
@@ -1778,12 +1855,17 @@ class World {
 
         // todo: catch all cases where it might exit instead of throwing an error, so we aren't
         // re-initializing the file watchers after errors
+        this.devThread.on('error', err => console.error(err));
+
         this.devThread.on('exit', () => {
             try {
                 // todo: remove this mes after above the todo above is addressed
                 this.broadcastMes('Error while rebuilding - see console for more info.');
 
-                this.createDevThread();
+                setTimeout(() => {
+                    this.createDevThread();
+                    this.rebuild();
+                }, 1000);
             } catch (err) {
                 console.error(err);
             }
