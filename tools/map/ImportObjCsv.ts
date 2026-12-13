@@ -3,7 +3,7 @@ import { basename } from 'path';
 
 import Environment from '#/util/Environment.js';
 import { printFatalError, printInfo } from '#/util/Logger.js';
-import { loadDir } from '#tools/pack/Parse.js';
+import { listFilesExt } from '#tools/pack/core/Text.js';
 
 let allObjs: {
     id: number;
@@ -61,7 +61,9 @@ objList.forEach((line, index) => {
     });
 });
 
-loadDir(`${Environment.build.srcDir}/maps`, (lines: string[], file: string) => {
+listFilesExt(`${Environment.build.srcDir}/maps`, '').forEach(filePath => {
+    let lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+    const file = basename(filePath);
     if (!file.endsWith('.jm2')) {
         return;
     }
