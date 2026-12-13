@@ -243,6 +243,7 @@ function compile({ src, out, constants, packs }: CompileTask) {
     return CompileServerScript({
         sourcePaths: [`${src}/scripts`],
         writer: { jag: { output: `${out}/server` } },
+        cache: `${out}/.build/script.cache`,
         symbols: {
             command,
             constant,
