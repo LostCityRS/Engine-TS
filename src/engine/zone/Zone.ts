@@ -238,6 +238,48 @@ export default class Zone {
         obj.isActive = true;
     }
 
+    getStaticLocs(): Loc[] {
+        const locs: Loc[] = [];
+        for (const loc of this.locs.all()) {
+            if (loc.lifecycle === EntityLifeCycle.RESPAWN) {
+                locs.push(loc);
+            }
+        }
+        return locs;
+    }
+
+    removeStaticLoc(loc: Loc): void {
+        this.clearQueuedEvents(loc);
+        loc.unlink();
+        this.locsCount--;
+        loc.isActive = false;
+        loc.setLifeCycle(-1);
+    }
+
+    getStaticObj(x: number, z: number, type: number, count: number): Obj | null {
+        for (const obj of this.objs.all()) {
+            if (obj.lifecycle === EntityLifeCycle.RESPAWN && obj.x === x && obj.z === z && obj.type === type && obj.count === count) {
+                return obj;
+            }
+        }
+        return null;
+    }
+
+    revealStaticObj(obj: Obj): void {
+        this.queueEvent(obj, new ZoneEvent(ZoneEventType.ENCLOSED, Obj.NO_RECEIVER, new ObjAdd(CoordGrid.packZoneCoord(obj.x, obj.z), obj.type, obj.count)));
+    }
+
+    removeStaticObj(obj: Obj): void {
+        this.clearQueuedEvents(obj);
+        if (obj.isActive) {
+            this.queueEvent(obj, new ZoneEvent(ZoneEventType.ENCLOSED, Obj.NO_RECEIVER, new ObjDel(CoordGrid.packZoneCoord(obj.x, obj.z), obj.type)));
+        }
+        obj.unlink();
+        this.objsCount--;
+        obj.isActive = false;
+        obj.setLifeCycle(-1);
+    }
+
     // ---- locs ----
 
     addLoc(loc: Loc): void {
