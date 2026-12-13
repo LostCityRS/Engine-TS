@@ -1,6 +1,7 @@
 import { parentPort } from 'worker_threads';
 
 import FileStream from '#/io/FileStream.js';
+import { printException } from '#/util/Logger.js';
 
 type Priority = 0 | 1 | 2;
 
@@ -80,7 +81,7 @@ parentPort.on('message', (msg: OnDemandMessage) => {
 
         enqueue(msg);
     } catch (err) {
-        console.error(err);
+        printException(`OnDemand failed to handle ${msg.type}`, err);
     }
 });
 

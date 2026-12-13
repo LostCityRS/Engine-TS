@@ -20,8 +20,9 @@ const packer = new Packer({
 
 try {
     const start = performance.now();
-    const { changed } = await packer.build();
-    printInfo(`Packed in ${(performance.now() - start).toFixed(0)}ms${changed.size ? ` (${Array.from(changed).join(', ')})` : ''}`);
+    const { changed, maps } = await packer.build();
+    const time = `${(performance.now() - start).toFixed(0)}ms`;
+    printInfo(changed.size > 0 || maps.size > 0 ? `Packed in ${time}` : `No changes found in ${time}`);
 } catch (err) {
     if (err instanceof Error) {
         printError(err);

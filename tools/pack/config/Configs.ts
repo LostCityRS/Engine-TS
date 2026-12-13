@@ -1,7 +1,7 @@
 import { basename, dirname } from 'path';
 
 import Packet from '#/io/Packet.js';
-import { printDebug, printError, printWarning } from '#/util/Logger.js';
+import { printWarning } from '#/util/Logger.js';
 import { BinReader, BinWriter, sameBytes } from '#tools/pack/core/Bin.js';
 import { buildJag, JagEntry } from '#tools/pack/core/Jag.js';
 import { Build, hashBytes } from '#tools/pack/core/Packer.js';
@@ -415,11 +415,7 @@ function declareConfigs(b: Build): void {
         }
 
         if (b.opts.verify && missing.length > 0) {
-            printError(missing.length > 1 ? `Missing ${type} pack IDs for:` : `Missing ${type} pack ID for:`);
-            for (const name of missing) {
-                printDebug(`[${name}]`);
-            }
-            throw new Error(`You may need to edit ${b.src}/pack/${type}.pack`);
+            throw new Error(`Missing ${type} IDs in ${b.src}/pack/${type}.pack: ${missing.join(', ')}`);
         }
     }
 

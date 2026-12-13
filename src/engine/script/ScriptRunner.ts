@@ -1,3 +1,4 @@
+import NpcType from '#/cache/config/NpcType.js';
 import Entity from '#/engine/entity/Entity.js';
 import Loc from '#/engine/entity/Loc.js';
 import Npc from '#/engine/entity/Npc.js';
@@ -159,12 +160,7 @@ export default class ScriptRunner {
             if (Environment.node.debugProfile) {
                 const time: number = (performance.now() * 1000 - start) | 0;
                 if (time > 1000) {
-                    const message: string = `Warning [cpu time]: Script: ${state.script.name}, time: ${time}us, opcount: ${state.opcount}`;
-                    if (state.self instanceof Player) {
-                        state.self.wrappedMessageGame(message);
-                    } else {
-                        printWarning(message);
-                    }
+                    printWarning(`Slow script ${state.script.name}: ${time}us, ${state.opcount} opcodes${state.self instanceof Player ? `, player ${state.self.username}` : ''}`);
                 }
             }
         } catch (err: any) {
@@ -185,19 +181,22 @@ export default class ScriptRunner {
                 }
             }
 
+            const lines = [`script error: ${err.message}`, `    1: ${state.script.name} - ${state.script.fileName}:${state.script.lineNumber(state.pc)}`];
+            for (let i = state.debugFp - 1; i >= 0; i--) {
+                const frame = state.debugFrames[i];
+                lines.push(`    ${lines.length}: ${frame.script.name} - ${frame.script.fileName}:${frame.script.lineNumber(frame.pc)}`);
+            }
+
+            let subject = '';
             if (state.self instanceof Player) {
-                printError(`Player script error - username:${state.self.username}`);
+                subject = `Player ${state.self.username} `;
 
-                state.self.wrappedMessageGame(`script error: ${err.message}`);
-                state.self.wrappedMessageGame(`file: ${state.script.fileName}`);
-
-                state.self.wrappedMessageGame('stack backtrace:');
-                state.self.wrappedMessageGame(`    1: ${state.script.name} - ${state.script.fileName}:${state.script.lineNumber(state.pc)}`);
-
-                let trace = 1;
-                for (let i = state.debugFp - 1; i >= 0; i--) {
-                    const frame = state.debugFrames[i];
-                    state.self.wrappedMessageGame(`    ${++trace}: ${frame.script.name} - ${frame.script.fileName}:${frame.script.lineNumber(frame.pc)}`);
+                if (Environment.node.debug && !Environment.node.production) {
+                    for (const line of lines) {
+                        state.self.wrappedMessageGame(line);
+                    }
+                } else {
+                    state.self.messageGame('Something went wrong.');
                 }
 
                 if (Environment.node.production) {
@@ -205,25 +204,14 @@ export default class ScriptRunner {
                     state.self.loggingOut = true;
                 }
             } else if (state.self instanceof Npc) {
-                printError(`NPC script error - nid:${state.self.nid} type:${state.self.type}`);
+                subject = `NPC ${NpcType.get(state.self.type).debugname ?? state.self.type} (nid ${state.self.nid}) `;
 
                 if (Environment.node.production) {
                     World.removeNpc(state.self, 0);
                 }
             }
 
-            console.error(`script error: ${err.message}`);
-            console.error(`file: ${state.script.fileName}`);
-            console.error('');
-
-            console.error('stack backtrace:');
-            console.error(`    1: ${state.script.name} - ${state.script.fileName}:${state.script.lineNumber(state.pc)}`);
-
-            let trace = 1;
-            for (let i = state.debugFp - 1; i >= 0; i--) {
-                const frame = state.debugFrames[i];
-                console.error(`    ${++trace}: ${frame.script.name} - ${frame.script.fileName}:${frame.script.lineNumber(frame.pc)}`);
-            }
+            printError(subject + lines.join('\n'));
 
             state.execution = ScriptState.ABORTED;
         }

@@ -1,6 +1,7 @@
 import FileStream from '#/io/FileStream.js';
 import Packet from '#/io/Packet.js';
 import ClientSocket from '#/server/ClientSocket.js';
+import { printError, printException } from '#/util/Logger.js';
 
 import { Worker } from 'worker_threads';
 
@@ -121,7 +122,7 @@ class OnDemand {
 
         worker.on('message', (msg: OnDemandWorkerMessage) => this.onWorkerMessage(msg));
         worker.on('error', err => {
-            console.error('OnDemand worker error:', err);
+            printException('OnDemand worker error', err);
         });
         worker.on('exit', code => {
             this.worker = null;
@@ -131,7 +132,7 @@ class OnDemand {
                 return;
             }
 
-            console.error(`OnDemand worker exited with code ${code}; restarting shortly.`);
+            printError(`OnDemand worker exited with code ${code}; restarting shortly.`);
             this.restarting = setTimeout(() => {
                 this.restarting = null;
                 this.startWorker();

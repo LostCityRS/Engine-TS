@@ -2136,7 +2136,6 @@ export default class Player extends PathingEntity {
     runScript(script: ScriptState, protect: boolean = false, force: boolean = false) {
         if (!force && protect && (this.protect || this.delayed)) {
             // can't get protected access, bye-bye
-            // printDebug('No protected access:', script.script.name, protect, this.protect);
             return -1;
         }
 
@@ -2165,8 +2164,6 @@ export default class Player extends PathingEntity {
     }
 
     executeScript(script: ScriptState, protect: boolean = false, force: boolean = false) {
-        // printDebug('Executing', script.script.name);
-
         // clear weakqueue here instead of later so weakqueues added by resumed script
         // arent dropped in closeModal
         if (script === this.activeScript && (this.modalState & ModalState.MAIN) === ModalState.NONE) {
@@ -2174,7 +2171,6 @@ export default class Player extends PathingEntity {
         }
         const state = this.runScript(script, protect, force);
         if (state === -1) {
-            // printDebug('Script did not run', script.script.name, protect, this.protect);
             return;
         }
 
