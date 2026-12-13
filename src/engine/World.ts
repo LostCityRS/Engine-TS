@@ -1,4 +1,5 @@
 // stdlib
+import { randomInt } from 'crypto';
 import fs from 'fs';
 import { Worker } from 'worker_threads';
 
@@ -2212,11 +2213,22 @@ class World {
             const _loginServer = World.loginBuf.g1(); // jagex stores player saves on different servers
             client.send(Uint8Array.from([0]));
 
+            client.loginSeed = [randomInt(0x1000000), randomInt(0x100000000) | 0];
+
             const seed = new Packet(new Uint8Array(8));
-            seed.p4(Math.floor(Math.random() * 0x00ffffff));
-            seed.p4(Math.floor(Math.random() * 0xffffffff));
+            seed.p4(client.loginSeed[0]);
+            seed.p4(client.loginSeed[1]);
             client.send(seed.data);
         } else if (client.opcode === 16 || client.opcode === 18) {
+            const loginSeed = client.loginSeed;
+            client.loginSeed = null;
+
+            if (!loginSeed) {
+                client.send(Uint8Array.from([11]));
+                client.close();
+                return;
+            }
+
             let rev = World.loginBuf.g1();
             if (rev === 0xff) {
                 rev = World.loginBuf.g2();
@@ -2253,6 +2265,13 @@ class World {
             for (let i = 0; i < 4; i++) {
                 seed[i] = World.loginBuf.g4s();
             }
+
+            if (seed[2] !== loginSeed[0] || seed[3] !== loginSeed[1]) {
+                client.send(Uint8Array.from([6]));
+                client.close();
+                return;
+            }
+
             client.decryptor = new Isaac(seed);
 
             for (let i = 0; i < 4; i++) {
