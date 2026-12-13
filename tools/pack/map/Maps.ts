@@ -284,17 +284,13 @@ export function packMaps(b: Build, maps: BlobStore): Set<string> {
             scratch.pos = 0;
             encodeLand(map.land, scratch);
             const land = scratch.data.slice(0, scratch.pos);
-            const landGz = compressGz(land)!;
-            const landCrc = Packet.getcrc(landGz, 0, landGz.length);
 
             scratch.pos = 0;
             encodeLocs(map.loc, scratch);
             const locs = scratch.data.slice(0, scratch.pos);
-            const locsGz = compressGz(locs)!;
-            const locsCrc = Packet.getcrc(locsGz, 0, locsGz.length);
 
             if (expected) {
-                const bad = [`m${xz}`, `l${xz}`].filter((key, i) => expected.has(key) && expected.get(key) !== (i === 0 ? landCrc : locsCrc));
+                const bad = [`m${xz}`, `l${xz}`].filter((key, i) => expected.has(key) && expected.get(key) !== (i === 0 ? Packet.getcrc(land, 0, land.length) : Packet.getcrc(locs, 0, locs.length)));
                 if (bad.length > 0) {
                     mismatched.push(...bad);
                     continue;
@@ -302,12 +298,14 @@ export function packMaps(b: Build, maps: BlobStore): Set<string> {
             }
 
             record('m', xz, land);
+            const landGz = compressGz(land)!;
             b.writeCache(4, mapId, landGz, 1, 'ondemand');
-            crcs.set(mapId, landCrc);
+            crcs.set(mapId, Packet.getcrc(landGz, 0, landGz.length));
 
             record('l', xz, locs);
+            const locsGz = compressGz(locs)!;
             b.writeCache(4, locMapId, locsGz, 1, 'ondemand');
-            crcs.set(locMapId, locsCrc);
+            crcs.set(locMapId, Packet.getcrc(locsGz, 0, locsGz.length));
 
             scratch.pos = 0;
             const npcIds = new Set<number>();
@@ -362,12 +360,9 @@ export function packMaps(b: Build, maps: BlobStore): Set<string> {
     }
 
     if (expected) {
-        for (const [name, id] of pack.byName) {
-            if (!name.startsWith('m') && !name.startsWith('l')) {
-                continue;
-            }
-            const crc = crcs.get(id);
-            if (crc !== undefined && expected.has(name) && crc !== expected.get(name) && !mismatched.includes(name)) {
+        for (const [name, crc] of expected) {
+            const data = maps.get(name);
+            if (data && Packet.getcrc(data, 0, data.length) !== crc && !mismatched.includes(name)) {
                 mismatched.push(name);
             }
         }
