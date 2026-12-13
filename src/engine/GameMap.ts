@@ -1,7 +1,5 @@
 import fs from 'fs';
 
-import { unzipSync } from 'fflate';
-
 import rsmod, { CollisionFlag, CollisionType, LocAngle, LocLayer } from '#/engine/routefinder/index.js';
 
 import LocType from '#/cache/config/LocType.js';
@@ -16,9 +14,11 @@ import World from '#/engine/World.js';
 import Zone from '#/engine/zone/Zone.js';
 import ZoneGrid from '#/engine/zone/ZoneGrid.js';
 import ZoneMap from '#/engine/zone/ZoneMap.js';
+import BlobStore from '#/io/BlobStore.js';
 import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
-import { printDebug, printFatalError, printWarning } from '#/util/Logger.js';
+import type { MapChange } from '#tools/pack/core/Packer.js';
+import { printDebug, printError, printFatalError, printWarning } from '#/util/Logger.js';
 
 export type RouteCoordinates = { x: number; z: number };
 
@@ -40,6 +40,9 @@ export default class GameMap {
     private readonly zonemap: ZoneMap;
     private readonly multimap: Set<number>;
     private readonly freemap: Set<number>;
+    private readonly reloadedLocTypes: Map<string, LocType[]> = new Map();
+    private initialLocTypes: LocType[] = [];
+    private reportInvalid: (message: string) => void = printFatalError;
 
     constructor(members: boolean) {
         this.members = members;
@@ -63,38 +66,25 @@ export default class GameMap {
             this.loadCsvMap(this.freemap, fs.readFileSync(`${Environment.build.srcDir}/maps/free2play.csv`, 'ascii').split(/\r?\n/));
         }
 
-        const zipPath = 'data/pack/.cache/maps-server.zip';
-        if (fs.existsSync(zipPath)) {
-            const mapEntries = unzipSync(fs.readFileSync(zipPath));
-            const maps: string[] = Object.keys(mapEntries).filter(name => name[0] === 'm');
-            for (let index: number = 0; index < maps.length; index++) {
-                const [mx, mz] = maps[index].substring(1).split('_').map(Number);
+        this.initialLocTypes = LocType.configs;
+
+        const store = new BlobStore('data/pack/server/maps', true);
+        try {
+            for (const key of Array.from(store.keys('m'))) {
+                const [mx, mz] = key.substring(1).split('_').map(Number);
                 const mapsquareX: number = mx << 6;
                 const mapsquareZ: number = mz << 6;
 
-                this.loadNpcs(new Packet(mapEntries[`n${mx}_${mz}`] ?? new Uint8Array()), mapsquareX, mapsquareZ);
-                this.loadObjs(new Packet(mapEntries[`o${mx}_${mz}`] ?? new Uint8Array()), mapsquareX, mapsquareZ);
-                // collision
-                const lands: Int8Array = new Int8Array(GameMap.MAPSQUARE); // 4 * 64 * 64 size is guaranteed for lands
-                this.loadGround(lands, new Packet(mapEntries[`m${mx}_${mz}`]), mapsquareX, mapsquareZ);
-                this.loadLocations(lands, new Packet(mapEntries[`l${mx}_${mz}`]), mapsquareX, mapsquareZ);
+                this.loadNpcs(new Packet(store.get(`n${mx}_${mz}`) ?? new Uint8Array()), mapsquareX, mapsquareZ);
+                this.loadObjs(new Packet(store.get(`o${mx}_${mz}`) ?? new Uint8Array()), mapsquareX, mapsquareZ);
+                const lands: Int8Array = new Int8Array(GameMap.MAPSQUARE);
+                this.loadGround(lands, new Packet(store.get(key)!), mapsquareX, mapsquareZ);
+                this.loadLocations(lands, new Packet(store.get(`l${mx}_${mz}`)!), mapsquareX, mapsquareZ);
             }
-        } else {
-            const path: string = 'data/pack/server/maps/';
-            const maps: string[] = fs.readdirSync(path).filter(x => x[0] === 'm');
-            for (let index: number = 0; index < maps.length; index++) {
-                const [mx, mz] = maps[index].substring(1).split('_').map(Number);
-                const mapsquareX: number = mx << 6;
-                const mapsquareZ: number = mz << 6;
-
-                this.loadNpcs(Packet.load(`${path}n${mx}_${mz}`), mapsquareX, mapsquareZ);
-                this.loadObjs(Packet.load(`${path}o${mx}_${mz}`), mapsquareX, mapsquareZ);
-                // collision
-                const lands: Int8Array = new Int8Array(GameMap.MAPSQUARE); // 4 * 64 * 64 size is guaranteed for lands
-                this.loadGround(lands, Packet.load(`${path}m${mx}_${mz}`), mapsquareX, mapsquareZ);
-                this.loadLocations(lands, Packet.load(`${path}l${mx}_${mz}`), mapsquareX, mapsquareZ);
-            }
+        } finally {
+            store.close();
         }
+        this.reportInvalid = printError;
 
         printDebug(`${World.getTotalNpcs()}/${Environment.runtime.maxNpcs} static NPCs added`);
     }
@@ -132,53 +122,183 @@ export default class GameMap {
         return this.zonemap.objCount();
     }
 
+    applyMapChange(xz: string, change: MapChange): void {
+        const [mx, mz] = xz.split('_').map(Number);
+        const mapsquareX: number = mx << 6;
+        const mapsquareZ: number = mz << 6;
+        const oldTypes: LocType[] = this.reloadedLocTypes.get(xz) ?? this.initialLocTypes;
+
+        if (change.m || change.l) {
+            for (let level: number = 0; level < GameMap.Y; level++) {
+                for (let x: number = 0; x < GameMap.X; x += 8) {
+                    for (let z: number = 0; z < GameMap.Z; z += 8) {
+                        const zone: Zone = this.getZone(mapsquareX + x, mapsquareZ + z, level);
+                        for (const loc of zone.getStaticLocs()) {
+                            const type: LocType | undefined = oldTypes[loc.type] ?? LocType.get(loc.type);
+                            if (loc.isActive && type?.blockwalk) {
+                                changeLocCollision(loc.shape, loc.angle, type.blockrange, type.length, type.width, type.active, loc.x, loc.z, loc.level, false);
+                            }
+                            zone.removeStaticLoc(loc);
+                        }
+                    }
+                }
+            }
+
+            const [oldLand, newLand] = change.m ?? [null, null];
+            const [oldLocs, newLocs] = change.l ?? [null, null];
+            if (oldLand) {
+                const lands: Int8Array = new Int8Array(GameMap.MAPSQUARE);
+                this.loadGround(lands, new Packet(oldLand), mapsquareX, mapsquareZ, false);
+                if (oldLocs) {
+                    this.loadLocations(lands, new Packet(oldLocs), mapsquareX, mapsquareZ, false, oldTypes);
+                }
+            }
+            this.reloadedLocTypes.set(xz, LocType.configs);
+            if (newLand) {
+                const lands: Int8Array = new Int8Array(GameMap.MAPSQUARE);
+                this.loadGround(lands, new Packet(newLand), mapsquareX, mapsquareZ, true);
+                if (newLocs) {
+                    this.loadLocations(lands, new Packet(newLocs), mapsquareX, mapsquareZ, true);
+                }
+            }
+        }
+
+        if (change.n) {
+            this.diffSpawns(
+                change.n,
+                false,
+                mapsquareX,
+                mapsquareZ,
+                (level, x, z, id) => {
+                    for (const npc of World.npcs) {
+                        if (npc.lifecycle === EntityLifeCycle.RESPAWN && npc.baseType === id && npc.startX === x && npc.startZ === z && npc.startLevel === level) {
+                            World.removeStaticNpc(npc);
+                            return;
+                        }
+                    }
+                },
+                (level, x, z, id) => this.spawnNpc(level, x, z, id)
+            );
+        }
+
+        if (change.o) {
+            this.diffSpawns(
+                change.o,
+                true,
+                mapsquareX,
+                mapsquareZ,
+                (level, x, z, id, count) => {
+                    const zone: Zone = this.getZone(x, z, level);
+                    const obj: Obj | null = zone.getStaticObj(x, z, id, count);
+                    if (obj) {
+                        zone.removeStaticObj(obj);
+                        World.trackZone(zone);
+                    }
+                },
+                (level, x, z, id, count) => {
+                    const obj: Obj | null = this.spawnObj(level, x, z, id, count);
+                    if (obj) {
+                        const zone: Zone = this.getZone(x, z, level);
+                        zone.revealStaticObj(obj);
+                        World.trackZone(zone);
+                    }
+                }
+            );
+        }
+    }
+
+    private diffSpawns(
+        [oldData, newData]: [Uint8Array | null, Uint8Array | null],
+        counts: boolean,
+        mapsquareX: number,
+        mapsquareZ: number,
+        remove: (level: number, x: number, z: number, id: number, count: number) => void,
+        add: (level: number, x: number, z: number, id: number, count: number) => void
+    ): void {
+        const read = (data: Uint8Array | null): Map<string, number> => {
+            const spawns: Map<string, number> = new Map();
+            const packet: Packet = new Packet(data ?? new Uint8Array());
+            while (packet.available > 0) {
+                const coord: number = packet.g2();
+                const total: number = packet.g1();
+                for (let index: number = 0; index < total; index++) {
+                    const key: string = `${coord}:${packet.g2()}:${counts ? packet.g1() : 0}`;
+                    spawns.set(key, (spawns.get(key) ?? 0) + 1);
+                }
+            }
+            return spawns;
+        };
+
+        const before: Map<string, number> = read(oldData);
+        const after: Map<string, number> = read(newData);
+        const apply = (from: Map<string, number>, to: Map<string, number>, action: (level: number, x: number, z: number, id: number, count: number) => void) => {
+            for (const [key, total] of from) {
+                const [coord, id, count] = key.split(':').map(Number);
+                const { x, z, level } = this.unpackCoord(coord);
+                for (let index: number = to.get(key) ?? 0; index < total; index++) {
+                    action(level, mapsquareX + x, mapsquareZ + z, id, count);
+                }
+            }
+        };
+        apply(before, after, remove);
+        apply(after, before, add);
+    }
+
     private loadNpcs(packet: Packet, mapsquareX: number, mapsquareZ: number): void {
         while (packet.available > 0) {
             const { x, z, level } = this.unpackCoord(packet.g2());
-            const absoluteX: number = mapsquareX + x;
-            const absoluteZ: number = mapsquareZ + z;
             const count: number = packet.g1();
             for (let index: number = 0; index < count; index++) {
-                const id: number = packet.g2();
-                if (!this.members && !this.isFreeToPlay(absoluteX, absoluteZ)) {
-                    continue;
-                }
-                const npcType: NpcType = NpcType.get(id);
-                if (!npcType) {
-                    printFatalError(`Invalid npc type ${id} in map m${mapsquareX >> 6}_${mapsquareZ >> 6}.jm2`);
-                    continue;
-                }
-                if ((npcType.members && this.members) || !npcType.members) {
-                    const size: number = npcType.size;
-                    const npc: Npc = new Npc(level, absoluteX, absoluteZ, size, size, EntityLifeCycle.RESPAWN, World.getNextNid(), npcType.id, npcType.blockwalk);
-                    World.addNpc(npc, -1);
-                }
+                this.spawnNpc(level, mapsquareX + x, mapsquareZ + z, packet.g2());
             }
+        }
+    }
+
+    private spawnNpc(level: number, absoluteX: number, absoluteZ: number, id: number): void {
+        if (!this.members && !this.isFreeToPlay(absoluteX, absoluteZ)) {
+            return;
+        }
+        const npcType: NpcType = NpcType.get(id);
+        if (!npcType) {
+            this.reportInvalid(`Invalid npc type ${id} in map m${absoluteX >> 6}_${absoluteZ >> 6}.jm2`);
+            return;
+        }
+        if ((npcType.members && this.members) || !npcType.members) {
+            const size: number = npcType.size;
+            const npc: Npc = new Npc(level, absoluteX, absoluteZ, size, size, EntityLifeCycle.RESPAWN, World.getNextNid(), npcType.id, npcType.blockwalk);
+            World.addNpc(npc, -1);
         }
     }
 
     private loadObjs(packet: Packet, mapsquareX: number, mapsquareZ: number): void {
         while (packet.available > 0) {
             const { x, z, level } = this.unpackCoord(packet.g2());
-            const absoluteX: number = mapsquareX + x;
-            const absoluteZ: number = mapsquareZ + z;
             const count: number = packet.g1();
             for (let index: number = 0; index < count; index++) {
                 const id: number = packet.g2();
-                const count: number = packet.g1();
-                if (!this.members && !this.isFreeToPlay(absoluteX, absoluteZ)) {
-                    continue;
-                }
-                const objType: ObjType = ObjType.get(id);
-                if ((objType.members && this.members) || !objType.members) {
-                    const obj: Obj = new Obj(level, absoluteX, absoluteZ, EntityLifeCycle.RESPAWN, objType.id, count);
-                    this.getZone(obj.x, obj.z, obj.level).addStaticObj(obj);
-                }
+                this.spawnObj(level, mapsquareX + x, mapsquareZ + z, id, packet.g1());
             }
         }
     }
 
-    private loadGround(lands: Int8Array, packet: Packet, mapsquareX: number, mapsquareZ: number): void {
+    private spawnObj(level: number, absoluteX: number, absoluteZ: number, id: number, count: number): Obj | null {
+        if (!this.members && !this.isFreeToPlay(absoluteX, absoluteZ)) {
+            return null;
+        }
+        const objType: ObjType = ObjType.get(id);
+        if (!objType) {
+            this.reportInvalid(`Invalid obj type ${id} in map m${absoluteX >> 6}_${absoluteZ >> 6}.jm2`);
+            return null;
+        }
+        if ((objType.members && this.members) || !objType.members) {
+            const obj: Obj = new Obj(level, absoluteX, absoluteZ, EntityLifeCycle.RESPAWN, objType.id, count);
+            this.getZone(obj.x, obj.z, obj.level).addStaticObj(obj);
+            return obj;
+        }
+        return null;
+    }
+
+    private loadGround(lands: Int8Array, packet: Packet, mapsquareX: number, mapsquareZ: number, add: boolean = true): void {
         for (let level: number = 0; level < GameMap.Y; level++) {
             for (let x: number = 0; x < GameMap.X; x++) {
                 for (let z: number = 0; z < GameMap.Z; z++) {
@@ -211,7 +331,7 @@ export default class GameMap {
                         continue;
                     }
 
-                    if (x % 7 === 0 && z % 7 === 0) {
+                    if (add && x % 7 === 0 && z % 7 === 0) {
                         // allocate per zone
                         rsmod.allocateIfAbsent(absoluteX, absoluteZ, level);
                     }
@@ -219,7 +339,7 @@ export default class GameMap {
                     const land: number = lands[this.packCoord(x, z, level)];
 
                     if ((land & GameMap.REMOVE_ROOFS) !== GameMap.OPEN) {
-                        changeRoofCollision(absoluteX, absoluteZ, level, true);
+                        changeRoofCollision(absoluteX, absoluteZ, level, add);
                     }
 
                     if ((land & GameMap.BLOCK_MAP_SQUARE) !== GameMap.BLOCK_MAP_SQUARE) {
@@ -232,13 +352,13 @@ export default class GameMap {
                         continue;
                     }
 
-                    changeLandCollision(absoluteX, absoluteZ, actualLevel, true);
+                    changeLandCollision(absoluteX, absoluteZ, actualLevel, add);
                 }
             }
         }
     }
 
-    private loadLocations(lands: Int8Array, packet: Packet, mapsquareX: number, mapsquareZ: number): void {
+    private loadLocations(lands: Int8Array, packet: Packet, mapsquareX: number, mapsquareZ: number, add: boolean = true, types: LocType[] = LocType.configs): void {
         let locId: number = -1;
         let locIdOffset: number = packet.gsmarts();
         while (locIdOffset !== 0) {
@@ -266,9 +386,9 @@ export default class GameMap {
                     continue;
                 }
 
-                const type: LocType = LocType.get(locId);
+                const type: LocType = types[locId];
                 if (!type) {
-                    printFatalError(`Invalid loc type ${locId} in map m${mapsquareX >> 6}_${mapsquareZ >> 6}.jm2`);
+                    this.reportInvalid(`Invalid loc type ${locId} in map m${mapsquareX >> 6}_${mapsquareZ >> 6}.jm2`);
                     continue;
                 }
 
@@ -277,11 +397,11 @@ export default class GameMap {
                 const shape: number = info >> 2;
                 const angle: number = info & 0x3;
 
-                if (type.blockwalk) {
-                    changeLocCollision(shape, angle, type.blockrange, length, width, type.active, absoluteX, absoluteZ, actualLevel, true);
+                if (type.blockwalk && (add || !type.active)) {
+                    changeLocCollision(shape, angle, type.blockrange, length, width, type.active, absoluteX, absoluteZ, actualLevel, add);
                 }
 
-                if (type.active) {
+                if (add && type.active) {
                     this.getZone(absoluteX, absoluteZ, actualLevel).addStaticLoc(new Loc(actualLevel, absoluteX, absoluteZ, width, length, EntityLifeCycle.RESPAWN, locId, shape, angle));
                 }
             }
