@@ -8,7 +8,7 @@ import { AnimPack, AnimSetPack, MapPack, MidiPack, ModelPack } from '#tools/pack
 import Environment from '#/util/Environment.js';
 import { fileExists } from '#tools/pack/FsCache.js';
 import { listFilesExt } from '#tools/pack/Parse.js';
-import { shouldBuild, shouldBuildFile, shouldBuildFileAny } from '#tools/pack/PackFile.js';
+import { shouldBuild, shouldBuildFile, shouldBuildFileAny, shouldBuildFileList } from '#tools/pack/PackFile.js';
 
 export function shouldRebuildVersionListPack() {
     return (
@@ -21,6 +21,10 @@ export function shouldRebuildVersionListPack() {
         shouldBuildFileAny(`${Environment.build.srcDir}/maps`, 'data/pack/client/versionlist') ||
         shouldBuildFileAny(`${Environment.build.srcDir}/jingles`, 'data/pack/client/versionlist') ||
         shouldBuildFileAny(`${Environment.build.srcDir}/songs`, 'data/pack/client/versionlist') ||
+        shouldBuildFileList(['data/pack/.cache/script_references.json', 'tools/pack/ModelFlags.ts'], 'data/pack/client/versionlist') ||
+        shouldBuild(`${Environment.build.srcDir}/scripts`, '.enum', 'data/pack/client/versionlist') ||
+        shouldBuild(`${Environment.build.srcDir}/scripts`, '.param', 'data/pack/client/versionlist') ||
+        shouldBuild(`${Environment.build.srcDir}/scripts`, '.struct', 'data/pack/client/versionlist') ||
         shouldBuild(`${Environment.build.srcDir}/scripts`, '.idk', 'data/pack/client/versionlist') ||
         shouldBuild(`${Environment.build.srcDir}/scripts`, '.npc', 'data/pack/client/versionlist') ||
         shouldBuild(`${Environment.build.srcDir}/scripts`, '.obj', 'data/pack/client/versionlist') ||

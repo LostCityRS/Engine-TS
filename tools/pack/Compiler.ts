@@ -16,7 +16,7 @@ import { PlayerStatMap } from '#/engine/entity/PlayerStat.js';
 import { ScriptOpcodeMap } from '#/engine/script/ScriptOpcode.js';
 import ScriptOpcodePointers from '#/engine/script/ScriptOpcodePointers.js';
 import Environment from '#/util/Environment.js';
-import { readTextFile } from '#tools/pack/FsCache.js';
+import { readTextFile, writeFileIfChanged } from '#tools/pack/FsCache.js';
 import { loadDirExtFull } from '#tools/pack/Parse.js';
 
 class CompilerTypeInfo {
@@ -324,7 +324,7 @@ export function runServerCompiler() {
         'grounddecor'
     ]);
 
-    CompileServerScript({
+    const references = CompileServerScript({
         sourcePaths: [`${Environment.build.srcDir}/scripts`],
         symbols: {
             command: commandInfo,
@@ -364,4 +364,6 @@ export function runServerCompiler() {
             locshape: locshapeInfo
         }
     });
+
+    writeFileIfChanged('data/pack/.cache/script_references.json', JSON.stringify(references));
 }
