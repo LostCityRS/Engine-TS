@@ -65,9 +65,9 @@ export function parseBoolean(value: string): boolean | null {
 }
 
 export function parseStepError(file: string, lineNumber: number, message: string) {
-    return new Error(`\nError during parsing - see ${file}:${lineNumber + 1}\n${message}`);
+    return new Error(`${file}:${lineNumber + 1}: ${message}`);
 }
 
 export function packStepError(debugname: string, message: string) {
-    return new Error(`\nError during packing - [${debugname}]\n${message}`);
+    return new Error(`Error packing [${debugname}]: ${message}`);
 }

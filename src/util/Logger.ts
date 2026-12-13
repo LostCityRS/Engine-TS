@@ -29,6 +29,10 @@ export function printError(message: string | Error) {
     }
 }
 
+export function printException(context: string, err: unknown) {
+    printError(`${context}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+}
+
 export function printFatalError(message: string | Error) {
     const now = new Date();
 

@@ -9,7 +9,7 @@ import { register } from 'prom-client';
 
 import Environment from '#/util/Environment.js';
 import { createDefaultWorldConfig, getDatabaseUrl, loadWorldConfig, normalizeWorldConfig, saveWorldConfig } from '#/util/WorldConfig.js';
-import { printInfo } from '#/util/Logger.js';
+import { printException, printInfo } from '#/util/Logger.js';
 import kleur from 'kleur';
 
 type NodeRequestInit = RequestInit & {
@@ -234,7 +234,7 @@ async function startManagementWeb(): Promise<void> {
             const response = await handleManagementRequest(createNodeRequest(req, Environment.web.managementPort));
             await writeResponse(res, response);
         } catch (err) {
-            console.error(err);
+            printException('Failed to handle setup request', err);
             res.statusCode = 500;
             res.end();
         }

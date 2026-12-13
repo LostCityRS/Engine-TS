@@ -11,7 +11,7 @@ import { PlayerStatEnabled } from '#/engine/entity/PlayerStat.js';
 import Packet from '#/io/Packet.js';
 import Environment from '#/util/Environment.js';
 import { toSafeName } from '#/util/JString.js';
-import { printInfo } from '#/util/Logger.js';
+import { printError, printException, printInfo } from '#/util/Logger.js';
 import { startManagementWeb } from '#/web.js';
 import InvType from '#/cache/config/InvType.js';
 
@@ -136,6 +136,25 @@ export default class LoginServer {
             return true;
         }
         return false;
+    }
+
+    async writeSave(raw: Buffer, profile: string, username: string): Promise<boolean> {
+        let problem: string | null = null;
+        if (!PlayerLoading.verify(new Packet(raw))) {
+            problem = 'the save is invalid';
+        } else if (await this.wouldResetSaveFile(raw, profile, username)) {
+            problem = 'it would reset progress';
+        }
+
+        // the world drops its copy after logout so keep rejected saves for recovery
+        const file = `data/players/${profile}/${username}.sav${problem ? '.rejected' : ''}`;
+        await fsp.mkdir(`data/players/${profile}`, { recursive: true });
+        await fsp.writeFile(file, raw);
+
+        if (problem) {
+            printError(`Rejected save for ${username}: ${problem}, kept a copy in ${file}`);
+        }
+        return problem === null;
     }
 
     constructor() {
@@ -280,8 +299,9 @@ export default class LoginServer {
                                     const save = await fsp.readFile(`data/players/${profile}/${username}.sav`);
                                     if (!save || !PlayerLoading.verify(new Packet(save))) {
                                         // Extreme safety check for savefile existing but having bad data on read:
-                                        console.error('on reconnect, account_id %s had invalid save data on disk', account.id);
+                                        printError(`Rejected reconnect for ${username}: invalid save on disk`);
                                         this.rejectLoginForSafety(s, replyTo);
+                                        return;
                                     }
                                     s.send(
                                         JSON.stringify({
@@ -350,7 +370,7 @@ export default class LoginServer {
                                 // not an error - never logged in before
                                 // ^ Only not an error if the user has never logged in before:
                                 if (account.logout_time !== null) {
-                                    console.error('on login, account_id %s had no save data on disk!', account.id);
+                                    printError(`Rejected login for ${username}: no save on disk`);
                                     this.rejectLoginForSafety(s, replyTo);
                                     return;
                                 } else {
@@ -369,7 +389,7 @@ export default class LoginServer {
                                 const save = await fsp.readFile(`data/players/${profile}/${username}.sav`);
                                 // Extreme safety check for savefile existing but having bad data on read:
                                 if (!save || !PlayerLoading.verify(new Packet(save))) {
-                                    console.error('on login, account_id %s had invalid save data on disk!', account.id);
+                                    printError(`Rejected login for ${username}: invalid save on disk`);
                                     this.rejectLoginForSafety(s, replyTo);
                                     return;
                                 }
@@ -416,15 +436,7 @@ export default class LoginServer {
                         const { replyTo, username, save } = msg;
 
                         const raw = Buffer.from(save, 'base64');
-                        if (PlayerLoading.verify(new Packet(raw)) && !(await this.wouldResetSaveFile(raw, profile, username))) {
-                            if (!fs.existsSync(`data/players/${profile}`)) {
-                                await fsp.mkdir(`data/players/${profile}`, { recursive: true });
-                            }
-
-                            await fsp.writeFile(`data/players/${profile}/${username}.sav`, raw);
-                        } else {
-                            console.error(username, 'Invalid save file');
-                        }
+                        const saved = await this.writeSave(raw, profile, username);
 
                         const account = await db
                             .selectFrom('account')
@@ -454,20 +466,14 @@ export default class LoginServer {
                             })
                         );
 
-                        await updateHiscores(account, PlayerLoading.load(username, new Packet(raw), null), profile);
+                        if (saved) {
+                            await updateHiscores(account, PlayerLoading.load(username, new Packet(raw), null), profile);
+                        }
                     } else if (type === 'player_autosave') {
                         const { username, save } = msg;
 
                         const raw = Buffer.from(save, 'base64');
-                        if (PlayerLoading.verify(new Packet(raw)) && !(await this.wouldResetSaveFile(raw, profile, username))) {
-                            if (!fs.existsSync(`data/players/${profile}`)) {
-                                await fsp.mkdir(`data/players/${profile}`, { recursive: true });
-                            }
-
-                            await fsp.writeFile(`data/players/${profile}/${username}.sav`, raw);
-                        } else {
-                            console.error(username, 'Invalid save file');
-                        }
+                        await this.writeSave(raw, profile, username);
                     } else if (type === 'player_force_logout') {
                         const { username } = msg;
 
@@ -515,7 +521,7 @@ export default class LoginServer {
                             .executeTakeFirst();
                     }
                 } catch (err) {
-                    console.error(err);
+                    printException('[Login]: Failed to handle message', err);
                 }
             });
 

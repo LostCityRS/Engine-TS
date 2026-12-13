@@ -3,6 +3,7 @@ import path from 'path';
 import { parentPort } from 'worker_threads';
 
 import Environment from '#/util/Environment.js';
+import { printInfo } from '#/util/Logger.js';
 import Packer from '#tools/pack/core/Packer.js';
 
 const src = Environment.build.srcDir;
@@ -12,7 +13,8 @@ const packer = new Packer({
     out: 'data/pack',
     verify: Environment.build.verify,
     verifyFolder: Environment.build.verifyFolder,
-    verifyPack: Environment.build.verifyPack
+    verifyPack: Environment.build.verifyPack,
+    log: printInfo
 });
 
 let pending = new Set<string>();
@@ -41,16 +43,13 @@ async function run(): Promise<void> {
     fullCheck = false;
 
     const announce = full || Array.from(hints).some(file => !file.startsWith('pack/'));
-    if (announce) {
-        parentPort?.postMessage({ type: 'dev_progress', broadcast: 'Packing changes' });
-    }
 
     try {
         const start = performance.now();
         const { changed, maps } = await packer.build(full ? null : hints);
         const time = `${(performance.now() - start).toFixed(0)}ms`;
         if (changed.size > 0 || maps.size > 0) {
-            const text = `Packed in ${time} (${[...changed, ...(maps.size ? [`${maps.size} maps`] : [])].join(', ')})`;
+            const text = `Packed in ${time}`;
             parentPort?.postMessage({ type: 'dev_progress', ...(announce ? { broadcast: text } : { text }) });
             parentPort?.postMessage({ type: 'dev_reload', changed: Array.from(changed), maps: Array.from(maps) });
         } else if (announce) {

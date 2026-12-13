@@ -2,7 +2,7 @@ import { TargetOp } from '#/engine/entity/PathingEntity.js';
 import ScriptFile from '#/engine/script/ScriptFile.js';
 import ServerTriggerType from '#/engine/script/ServerTriggerType.js';
 import Packet from '#/io/Packet.js';
-import { printFatalError, printWarning } from '#/util/Logger.js';
+import { printException, printFatalError } from '#/util/Logger.js';
 
 // maintains a list of scripts (id <-> name)
 export default class ScriptProvider {
@@ -48,7 +48,7 @@ export default class ScriptProvider {
 
         const version = dat.g4s();
         if (version !== ScriptProvider.COMPILER_VERSION) {
-            printFatalError('\nFatal: Scripts were compiled with an incompatible script compiler. Please run `npm install`, then `npm run build`, and restart the server.');
+            printFatalError('Scripts were compiled with an incompatible script compiler. Please run `npm install`, then `npm run build`, and restart the server.');
         }
 
         const scripts = new Array<ScriptFile>(entries);
@@ -76,8 +76,7 @@ export default class ScriptProvider {
 
                 loaded++;
             } catch (err) {
-                console.error(err);
-                printWarning(`Warning: Failed to load script ${id}, something may have been partially written`);
+                printException(`Failed to load script ${id}, something may have been partially written`, err);
                 return -1;
             }
         }

@@ -3,6 +3,7 @@ import { parentPort } from 'worker_threads';
 
 import { LoginClient } from '#/server/login/LoginClient.js';
 import Environment from '#/util/Environment.js';
+import { printError, printException } from '#/util/Logger.js';
 
 import { type GenericLoginThreadResponse } from './index.d.js';
 import { trackLoginAttempts, trackLoginTime } from './LoginMetrics.js';
@@ -16,7 +17,7 @@ parentPort.on('message', async msg => {
         if (!parentPort) throw new Error('This file must be run as a worker thread.');
         await handleRequests(parentPort, msg);
     } catch (err) {
-        console.error(err);
+        printException(`Login thread failed to handle ${msg.type}`, err);
     }
 });
 
@@ -170,7 +171,7 @@ async function handleRequests(parentPort: ParentPort, msg: any) {
             break;
         }
         default:
-            console.error('Unknown message type: ' + msg.type);
+            printError(`Login thread received unknown message type ${msg.type}`);
             break;
     }
 }
