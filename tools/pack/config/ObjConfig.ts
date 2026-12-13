@@ -250,9 +250,10 @@ export function packObjConfigs(configs: Map<string, ConfigLine[]>, modelFlags: n
             const params: ParamValue[] = [];
 
             // used for model_index
-            const model: number[] = [];
+            let model: number = -1;
             const worn: number[] = [];
             let members: boolean = false;
+            let tradeable: boolean = true;
 
             for (let j = 0; j < config.length; j++) {
                 const { key, value } = config[j];
@@ -271,7 +272,7 @@ export function packObjConfigs(configs: Map<string, ConfigLine[]>, modelFlags: n
                 } else if (key === 'model') {
                     client.p1(1);
                     client.p2(value as number);
-                    model.push(value as number);
+                    model = value as number;
                 } else if (key === 'desc') {
                     client.p1(3);
                     client.pjstr(value as string);
@@ -313,6 +314,7 @@ export function packObjConfigs(configs: Map<string, ConfigLine[]>, modelFlags: n
                 } else if (key === 'tradeable') {
                     if (value === false) {
                         server.p1(15);
+                        tradeable = false;
                     }
                 } else if (key === 'members') {
                     if (value === true) {
@@ -420,22 +422,12 @@ export function packObjConfigs(configs: Map<string, ConfigLine[]>, modelFlags: n
                 }
             }
 
-            if (members) {
-                for (let i = 0; i < model.length; i++) {
-                    modelFlags[model[i]] |= 0x40;
-                }
+            if (model !== -1) {
+                modelFlags[model] |= members || !tradeable ? 0x40 : 0x20;
+            }
 
-                for (let i = 0; i < worn.length; i++) {
-                    modelFlags[worn[i]] |= 0x10;
-                }
-            } else {
-                for (let i = 0; i < model.length; i++) {
-                    modelFlags[model[i]] |= 0x20;
-                }
-
-                for (let i = 0; i < worn.length; i++) {
-                    modelFlags[worn[i]] |= 0x08;
-                }
+            for (let i = 0; i < worn.length; i++) {
+                modelFlags[worn[i]] |= members ? 0x10 : 0x08;
             }
 
             // reverse-lookup the certificate (so the server can find it quicker)
