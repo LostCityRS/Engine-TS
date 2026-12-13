@@ -4,7 +4,6 @@ import { NetworkPlayer } from '#/engine/entity/NetworkPlayer.js';
 import Isaac from '#/io/Isaac.js';
 import Packet from '#/io/Packet.js';
 
-
 export default abstract class ClientSocket {
     uuid = randomUUID();
     remoteAddress = 'unknown';
@@ -12,6 +11,7 @@ export default abstract class ClientSocket {
     totalBytesWritten = 0;
 
     state = 0;
+    loginSeed: number[] | null = null;
     player: NetworkPlayer | null = null;
     encryptor: Isaac | null = null;
     decryptor: Isaac | null = null;
@@ -24,7 +24,7 @@ export default abstract class ClientSocket {
 
     buffer(data: Buffer) {
         if (data.length + this.in.pos > this.in.length) {
-            this.close();
+            this.terminate();
             return;
         }
 
@@ -51,7 +51,7 @@ export default abstract class ClientSocket {
         this.in.pos -= length;
 
         // shift buffer to the next read
-        this.in.data.set(this.in.data.subarray(length), 0);
+        this.in.data.copyWithin(0, length, length + this.in.pos);
 
         return true;
     }
