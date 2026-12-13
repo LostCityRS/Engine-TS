@@ -2220,6 +2220,7 @@ class World {
             for (let i = 0; i < 4; i++) {
                 seed[i] = World.loginBuf.g4s();
             }
+
             client.decryptor = new Isaac(seed);
 
             for (let i = 0; i < 4; i++) {
