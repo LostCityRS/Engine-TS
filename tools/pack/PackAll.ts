@@ -76,6 +76,7 @@ function shouldRunServerCompiler() {
                 'src/engine/script/ScriptOpcode.ts',
                 'src/engine/script/ScriptOpcodePointers.ts',
                 'tools/pack/Compiler.ts',
+                'node_modules/@lostcityrs/runescript/dist/runescript.js',
                 'data/pack/server/interface.dat',
                 'data/pack/server/inv.dat',
                 'data/pack/server/inv.idx',
