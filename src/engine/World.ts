@@ -5,7 +5,6 @@ import { Worker } from 'worker_threads';
 // deps
 import * as rsbuf from '@2004scape/rsbuf';
 import { PlayerInfoProt } from '@2004scape/rsbuf';
-import kleur from 'kleur';
 import forge from 'node-forge';
 import { TTLCache } from '@isaacs/ttlcache';
 
@@ -93,7 +92,7 @@ import Environment from '#/util/Environment.js';
 import type { MapChange } from '#tools/pack/core/Packer.js';
 import { fromBase37, toBase37, toSafeName } from '#/util/JString.js';
 import LinkList from '#/datastruct/LinkList.js';
-import { printDebug, printError, printInfo } from '#/util/Logger.js';
+import { printDebug, printError, printException, printInfo, printWarning } from '#/util/Logger.js';
 import OnDemand from './OnDemand.js';
 import { ObjDelayedRequest } from './entity/ObjDelayedRequest.js';
 import DbTableIndex from '#/cache/config/DbTableIndex.js';
@@ -167,6 +166,7 @@ class World {
     currentTick: number = 0; // the current tick of the game world.
     nextTick: number = 0; // the next time the game world should tick.
     shutdownTick: number = -1;
+    pendingSaves: number = 0;
     mapUpdateTick: number = -1;
     readonly mapUpdatePlayers: Set<Player> = new Set();
     pmCount: number = 1; // can't be 0 as clients will ignore the pm, their array is filled with 0 as default
@@ -186,7 +186,7 @@ class World {
             try {
                 this.onLoginMessage(msg);
             } catch (err) {
-                console.error(err);
+                printException('Failed to handle login message', err);
             }
         });
 
@@ -194,7 +194,7 @@ class World {
             try {
                 this.onFriendMessage(msg);
             } catch (err) {
-                console.error(err);
+                printException('Failed to handle friend message', err);
             }
         });
     }
@@ -287,18 +287,12 @@ class World {
 
         if (has('script')) {
             const count = ScriptProvider.load('data/pack');
-            if (Environment.node.debug) {
-                if (count === -1) {
+            if (count === -1) {
+                if (Environment.node.debug) {
                     this.broadcastMes('There was an issue while reloading scripts.');
-                } else {
-                    this.broadcastMes(`Loaded ${count} scripts.`);
                 }
-            } else {
-                if (count === -1) {
-                    printError('There was an issue while reloading scripts.');
-                } else {
-                    printDebug(`Loaded ${count} scripts.`);
-                }
+            } else if (changed === null) {
+                printDebug(`Loaded ${count} scripts`);
             }
         }
 
@@ -336,12 +330,6 @@ class World {
             if (Environment.build.startup) {
                 this.rebuild();
             }
-        }
-
-        if (Environment.web.port === 80) {
-            printInfo(kleur.green().bold('World ready') + kleur.white().bold(': Visit http://localhost/rs2.cgi'));
-        } else {
-            printInfo(kleur.green().bold('World ready') + kleur.white().bold(': Visit http://localhost:' + Environment.web.port + '/rs2.cgi'));
         }
 
         if (startCycle) {
@@ -514,11 +502,17 @@ class World {
             }
 
             if (Environment.node.debugProfile) {
-                printInfo(`tick ${this.currentTick}: ${this.cycleStats[WorldStat.CYCLE]}/${this.tickRate} ms, ${Math.trunc(process.memoryUsage().heapTotal / 1024 / 1024)} MB heap`);
-                printDebug(`${this.getTotalPlayers()}/${World.PLAYERS} players | ${this.getTotalNpcs()}/${World.NPCS} npcs | ${this.gameMap.getTotalZones()} zones | ${this.gameMap.getTotalLocs()} locs | ${this.gameMap.getTotalObjs()} objs`);
-                printDebug(
-                    `${this.cycleStats[WorldStat.WORLD]} ms world | ${this.cycleStats[WorldStat.CLIENT_IN]} ms client in | ${this.cycleStats[WorldStat.NPC]} ms npcs | ${this.cycleStats[WorldStat.PLAYER]} ms players | ${this.cycleStats[WorldStat.LOGOUT]} ms logout | ${this.cycleStats[WorldStat.LOGIN]} ms login | ${this.cycleStats[WorldStat.ZONE]} ms zones | ${this.cycleStats[WorldStat.CLIENT_OUT]} ms client out | ${this.cycleStats[WorldStat.CLEANUP]} ms cleanup`
-                );
+                const time = `tick ${this.currentTick}: ${this.cycleStats[WorldStat.CYCLE]}/${this.tickRate} ms`;
+                if (this.tickRate > 0 && this.cycleStats[WorldStat.CYCLE] > this.tickRate) {
+                    const stats = this.cycleStats;
+                    printWarning(
+                        `Slow ${time} (world ${stats[WorldStat.WORLD]}, client in ${stats[WorldStat.CLIENT_IN]}, npcs ${stats[WorldStat.NPC]}, players ${stats[WorldStat.PLAYER]}, logout ${stats[WorldStat.LOGOUT]}, login ${stats[WorldStat.LOGIN]}, zones ${stats[WorldStat.ZONE]}, client out ${stats[WorldStat.CLIENT_OUT]}, cleanup ${stats[WorldStat.CLEANUP]})`
+                    );
+                } else if (this.currentTick % 100 === 0) {
+                    printDebug(
+                        `${time}, ${Math.trunc(process.memoryUsage().heapTotal / 1024 / 1024)} MB heap, ${this.getTotalPlayers()} players, ${this.getTotalNpcs()} npcs, ${this.gameMap.getTotalZones()} zones, ${this.gameMap.getTotalLocs()} locs, ${this.gameMap.getTotalObjs()} objs`
+                    );
+                }
             }
 
             this.currentTick++;
@@ -528,10 +522,7 @@ class World {
 
             setTimeout(this.cycle.bind(this), Math.max(0, this.tickRate - (Date.now() - start) - drift));
         } catch (err) {
-            if (err instanceof Error) {
-                printError('eep eep cabbage! An unhandled error occurred during the cycle: ' + err.message);
-                console.error(err.stack);
-            }
+            printException('eep eep cabbage! An unhandled error occurred during the cycle', err);
 
             printError('Removing all players...');
 
@@ -576,7 +567,7 @@ class World {
                     this.enqueueScript(script, script.popInt());
                 }
             } catch (err) {
-                console.error(err);
+                printException(`Failed to run queued script ${script.script.name}`, err);
             }
         }
 
@@ -590,7 +581,7 @@ class World {
                 request.unlink();
                 this.addObj(request.obj, request.receiver64, request.duration);
             } catch (err) {
-                console.error(err);
+                printException('Failed to add delayed obj', err);
             }
         }
 
@@ -653,7 +644,7 @@ class World {
                     this.logPublicChat(player, player.logMessage);
                 }
             } catch (err) {
-                console.error(err);
+                printException(`Failed to process input for ${player.username}`, err);
                 if (isClientConnected(player)) {
                     player.logout();
                     player.client.close();
@@ -688,7 +679,7 @@ class World {
             try {
                 npc.turn();
             } catch (err) {
-                console.error(err);
+                printException(`Failed to process NPC ${NpcType.get(npc.type).debugname ?? npc.type} (nid ${npc.nid})`, err);
                 this.removeNpc(npc, 0);
             }
         }
@@ -745,7 +736,7 @@ class World {
                     player.validateDistanceWalked();
                 }
             } catch (err) {
-                console.error(err);
+                printException(`Failed to process ${player.username}`, err);
                 if (isClientConnected(player)) {
                     player.logout();
                     player.client.close();
@@ -990,7 +981,7 @@ class World {
                 }
                 // If this is false, we have not constructed our LinkedList properly somewhere
                 else {
-                    console.error('Loc Obj event is invalid');
+                    printError('Loc Obj event is invalid');
                 }
             }
 
@@ -999,10 +990,7 @@ class World {
                 zone.computeShared();
             }
         } catch (err) {
-            if (err instanceof Error) {
-                printError(`Error during processZones: ${err.message}`);
-                console.error(err.stack);
-            }
+            printException('Failed to process zones', err);
         }
         this.cycleStats[WorldStat.ZONE] = Date.now() - start;
     }
@@ -1141,7 +1129,7 @@ class World {
                 // - flush packets
                 player.encodeOut();
             } catch (err) {
-                console.error(err);
+                printException(`Failed to send output to ${player.username}`, err);
                 if (isClientConnected(player)) {
                     player.logout();
                     player.client.close();
@@ -1247,6 +1235,9 @@ class World {
         if (online === 0 && this.logoutRequests.size === 0) {
             printInfo('Server shutdown complete');
             process.exit(0);
+        } else if (online === 0 && this.logoutRequests.size !== this.pendingSaves) {
+            this.pendingSaves = this.logoutRequests.size;
+            printInfo(`Waiting on ${this.pendingSaves} player save${this.pendingSaves === 1 ? '' : 's'}`);
         }
 
         if (duration > 2) {
@@ -1284,7 +1275,7 @@ class World {
             try {
                 this.gameMap.applyMapChange(xz, change);
             } catch (err) {
-                console.error(err);
+                printException(`Failed to apply map change ${xz}`, err);
             }
         }
 
@@ -1422,7 +1413,6 @@ class World {
     }
 
     addLoc(loc: Loc, duration: number): void {
-        // printDebug(`[World] addLoc => name: ${LocType.get(loc.type).name}, duration: ${duration}`);
         const type: LocType = LocType.get(loc.type);
         if (type.blockwalk) {
             changeLocCollision(loc.shape, loc.angle, type.blockrange, type.length, type.width, type.active, loc.x, loc.z, loc.level, true);
@@ -1473,14 +1463,12 @@ class World {
     }
 
     mergeLoc(loc: Loc, player: Player, startCycle: number, endCycle: number, south: number, east: number, north: number, west: number): void {
-        // printDebug(`[World] mergeLoc => name: ${LocType.get(loc.type).name}`);
         const zone: Zone = this.gameMap.getZone(loc.x, loc.z, loc.level);
         zone.mergeLoc(loc, player, startCycle, endCycle, south, east, north, west);
         this.trackZone(zone);
     }
 
     animLoc(loc: Loc, seq: number): void {
-        // printDebug(`[World] animLoc => name: ${LocType.get(loc.type).name}, seq: ${seq}`);
         const zone: Zone = this.gameMap.getZone(loc.x, loc.z, loc.level);
         zone.animLoc(loc, seq);
         this.trackZone(zone);
@@ -1578,7 +1566,6 @@ class World {
     }
 
     changeObj(obj: Obj, newCount: number): void {
-        // printDebug(`[World] changeObj => name: ${ObjType.get(obj.type).name}, receiverId: ${receiverId}, newCount: ${newCount}`);
         const zone: Zone = this.gameMap.getZone(obj.x, obj.z, obj.level);
         zone.changeObj(obj, obj.count, newCount);
         this.trackZone(zone);
@@ -1590,7 +1577,6 @@ class World {
         if (!obj.isActive) {
             return;
         }
-        // printDebug(`[World] removeObj => name: ${ObjType.get(obj.type).name}, duration: ${duration}`);
         const zone: Zone = this.gameMap.getZone(obj.x, obj.z, obj.level);
         const adjustedDuration = this.scaleByPlayerCount(duration);
         zone.removeObj(obj);
@@ -1619,7 +1605,6 @@ class World {
     // ----
 
     addFriend(player: Player, targetUsername37: bigint) {
-        //printDebug(`[World] addFriend => player: ${player.username}, target: ${targetUsername37} (${fromBase37(targetUsername37)})`);
         this.friendThread.postMessage({
             type: 'player_friendslist_add',
             username: player.username,
@@ -1628,7 +1613,6 @@ class World {
     }
 
     removeFriend(player: Player, targetUsername37: bigint) {
-        //printDebug(`[World] removeFriend => player: ${player.username}, target: ${targetUsername37} (${fromBase37(targetUsername37)})`);
         this.friendThread.postMessage({
             type: 'player_friendslist_remove',
             username: player.username,
@@ -1637,7 +1621,6 @@ class World {
     }
 
     addIgnore(player: Player, targetUsername37: bigint) {
-        //printDebug(`[World] addIgnore => player: ${player.username}, target: ${targetUsername37} (${fromBase37(targetUsername37)})`);
         this.friendThread.postMessage({
             type: 'player_ignorelist_add',
             username: player.username,
@@ -1646,7 +1629,6 @@ class World {
     }
 
     removeIgnore(player: Player, targetUsername37: bigint) {
-        //printDebug(`[World] removeIgnore => player: ${player.username}, target: ${targetUsername37} (${fromBase37(targetUsername37)})`);
         this.friendThread.postMessage({
             type: 'player_ignorelist_remove',
             username: player.username,
@@ -1717,8 +1699,6 @@ class World {
     }
 
     sendPrivateMessage(player: Player, targetUsername37: bigint, message: string): void {
-        //printDebug(`[World] sendPrivateMessage => player: ${player.username}, target: ${targetUsername37} (${fromBase37(targetUsername37)}), message: '${message}'`);
-
         this.friendThread.postMessage({
             type: 'private_message',
             username: player.username,
@@ -1843,28 +1823,30 @@ class World {
                     }
                 } else if (msg.type === 'dev_failure') {
                     if (msg.error) {
-                        console.error(msg.error);
+                        printError(msg.error);
 
-                        this.broadcastMes(msg.error.replaceAll(`${Environment.build.srcDir}/scripts/`, ''));
-                        this.broadcastMes('Check the console for more information.');
+                        const lines: string[] = msg.error.replaceAll(`${Environment.build.srcDir}/`, '').split('\n');
+                        this.broadcastMes(lines[0]);
+                        if (lines.length > 1) {
+                            this.broadcastMes('Check the console for more information.');
+                        }
                     }
                 } else if (msg.type === 'dev_progress') {
                     if (msg.broadcast) {
-                        printDebug(msg.broadcast);
-
+                        printInfo(msg.broadcast);
                         this.broadcastMes(msg.broadcast);
                     } else if (msg.text) {
                         printInfo(msg.text);
                     }
                 }
             } catch (err) {
-                console.error(err);
+                printException('Failed to apply dev changes', err);
             }
         });
 
         // todo: catch all cases where it might exit instead of throwing an error, so we aren't
         // re-initializing the file watchers after errors
-        this.devThread.on('error', err => console.error(err));
+        this.devThread.on('error', err => printException('Dev thread error', err));
 
         this.devThread.on('exit', () => {
             try {
@@ -1876,13 +1858,14 @@ class World {
                     this.rebuild();
                 }, 1000);
             } catch (err) {
-                console.error(err);
+                printException('Failed to restart dev thread', err);
             }
         });
     }
 
     rebootTimer(duration: number): void {
         this.shutdownTick = this.currentTick + duration;
+        printInfo(duration > 0 ? `Server shutting down in ${Math.ceil((duration * World.TICKRATE) / 1000)} seconds` : 'Server shutting down');
 
         for (const player of this.playerLoop.all()) {
             player.write(new UpdateRebootTimer(this.shutdownTick - this.currentTick));
@@ -1907,12 +1890,15 @@ class World {
         }
     }
 
-    rebuild() {
-        if (this.devThread) {
-            this.devThread.postMessage({
-                type: 'world_rebuild'
-            });
+    rebuild(): boolean {
+        if (!this.devThread) {
+            return false;
         }
+
+        this.devThread.postMessage({
+            type: 'world_rebuild'
+        });
+        return true;
     }
 
     onLoginMessage(msg: GenericLoginThreadResponse) {
@@ -2025,9 +2011,7 @@ class World {
                 this.newPlayers.add(player);
                 client.state = 1;
             } catch (err) {
-                if (err instanceof Error) {
-                    console.error(username, err.message);
-                }
+                printException(`Failed to load save for ${username}`, err);
 
                 // bad save :( the player won't be happy
                 client.send(Uint8Array.from([13]));
@@ -2047,6 +2031,8 @@ class World {
 
             if (success) {
                 this.logoutRequests.delete(username);
+            } else {
+                printWarning(`Could not save ${username}, retrying in 15 seconds`);
             }
         }
     }
@@ -2060,7 +2046,6 @@ class World {
                 // TODO make getPlayerByUsername37?
                 const player = this.getPlayerByUsername(fromBase37(username37));
                 if (!player) {
-                    printError(`FriendThread: player ${fromBase37(username37)} not found`);
                     return;
                 }
 
@@ -2076,7 +2061,6 @@ class World {
                 // TODO make getPlayerByUsername37?
                 const player = this.getPlayerByUsername(fromBase37(username37));
                 if (!player) {
-                    printError(`FriendThread: player ${fromBase37(username37)} not found`);
                     return;
                 }
 
@@ -2096,7 +2080,6 @@ class World {
 
                 const player = this.getPlayerByUsername(fromBase37(target));
                 if (!player) {
-                    printError(`FriendThread: player ${fromBase37(target)} not found`);
                     return;
                 }
 
@@ -2158,7 +2141,7 @@ class World {
                 printError('Unknown friend message: ' + opcode);
             }
         } catch (err) {
-            console.log(err);
+            printException(`Failed to handle friend message ${opcode}`, err);
         }
     }
 

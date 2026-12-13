@@ -2,6 +2,7 @@ import { parentPort } from 'worker_threads';
 
 import LoggerClient from '#/server/logger/LoggerClient.js';
 import Environment from '#/util/Environment.js';
+import { printError, printException } from '#/util/Logger.js';
 
 const client = new LoggerClient();
 
@@ -12,7 +13,7 @@ parentPort.on('message', async msg => {
         if (!parentPort) throw new Error('This file must be run as a worker thread.');
         await handleRequests(parentPort, msg);
     } catch (err) {
-        console.error(err);
+        printException(`Logger thread failed to handle ${msg.type}`, err);
     }
 });
 
@@ -58,7 +59,7 @@ async function handleRequests(_parentPort: ParentPort, msg: any) {
         }
         // todo: store session's packet traffic for analysis
         default:
-            console.error('Unknown message type: ' + msg.type);
+            printError(`Logger thread received unknown message type ${msg.type}`);
             break;
     }
 }

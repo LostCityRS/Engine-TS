@@ -3,7 +3,7 @@ import fs from 'fs';
 import BlobStore from '#/io/BlobStore.js';
 import { compressGz } from '#/io/GZip.js';
 import Packet from '#/io/Packet.js';
-import { printDebug, printError, printWarning } from '#/util/Logger.js';
+import { printWarning } from '#/util/Logger.js';
 import { BinReader, BinWriter, sameBytes } from '#tools/pack/core/Bin.js';
 import { Build, MapPart } from '#tools/pack/core/Packer.js';
 import { saveCrcs, loadCrcs } from '#tools/pack/media/Ondemand.js';
@@ -368,11 +368,7 @@ export function packMaps(b: Build, maps: BlobStore): Set<string> {
         }
 
         if (mismatched.length > 0) {
-            printError(mismatched.length > 1 ? 'Maps do not match the original cache:' : 'Map does not match the original cache:');
-            for (const name of mismatched) {
-                printDebug(name);
-            }
-            throw new Error('maps checksum mismatch!\nYou can disable this safety check by setting build.verify to false in data/config/world.json');
+            throw new Error(`Maps do not match the original cache: ${mismatched.join(', ')}\nYou can disable this safety check by setting build.verify to false in data/config/world.json`);
         }
     }
 

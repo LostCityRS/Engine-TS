@@ -2,6 +2,7 @@ import { db } from '#/db/query.js';
 import { ChatModePrivate } from '#/engine/entity/ChatModes.js';
 import Environment from '#/util/Environment.js';
 import { fromBase37, toBase37 } from '#/util/JString.js';
+import { printError } from '#/util/Logger.js';
 
 /**
  * Stores friends data related to players.
@@ -75,7 +76,7 @@ export class FriendServerRepository {
         const newIndex = this.playersByWorld[world].findIndex(p => p === null);
         if (newIndex === -1) {
             // TODO handle this better?
-            console.error(`[Friends]: World ${world} is full`);
+            printError(`[Friends]: World ${world} is full`);
             return false;
         }
 
@@ -187,7 +188,6 @@ export class FriendServerRepository {
         const index = this.playerFriends[username].indexOf(targetUsername37);
 
         if (index === -1) {
-            // console.error(`[Friends]: ${username} tried to remove ${targetUsername} from their friend list, but they are not friends`);
             return;
         }
 
@@ -208,7 +208,6 @@ export class FriendServerRepository {
         this.playerFriends[username] = this.playerFriends[username] ?? [];
 
         if (this.playerFriends[username].includes(targetUsername37)) {
-            // console.error(`[Friends]: ${username} tried to add ${targetUsername} to their friend list, but they are already friends`);
             return;
         }
 
@@ -288,7 +287,7 @@ export class FriendServerRepository {
                 value: fromBase37(value37)
             });
         } else {
-            console.error('[Friends] Unknown DB_BACKEND');
+            printError('[Friends]: Unknown DB_BACKEND');
             return;
         }
 
