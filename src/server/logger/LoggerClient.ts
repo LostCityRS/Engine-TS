@@ -3,7 +3,7 @@ import Environment from '#/util/Environment.js';
 
 export default class LoggerClient extends InternalClient {
     constructor() {
-        super(Environment.logger.host, Environment.logger.port);
+        super('logger', Environment.logger.host, Environment.logger.port);
     }
 
     public async sessionLog(logs: string[]) {

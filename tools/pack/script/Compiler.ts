@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import path from 'path';
 import { fork } from 'child_process';
 import { fileURLToPath } from 'url';
 
@@ -18,6 +19,7 @@ import { NpcStatMap } from '#/engine/entity/NpcStat.js';
 import { PlayerStatMap } from '#/engine/entity/PlayerStat.js';
 import { ScriptOpcodeMap } from '#/engine/script/ScriptOpcode.js';
 import ScriptOpcodePointers from '#/engine/script/ScriptOpcodePointers.js';
+import { printWarning } from '#/util/Logger.js';
 import { Build } from '#tools/pack/core/Packer.js';
 import { stripComments } from '#tools/pack/core/Text.js';
 
@@ -281,7 +283,8 @@ function compile({ src, out, constants, packs }: CompileTask) {
 
 if (process.env.PACK_COMPILER === '1' && process.send) {
     process.on('message', task => {
-        process.send!(compile(task as CompileTask));
+        // close does not fire in the parent if the parent disconnects
+        process.send!(compile(task as CompileTask), undefined, undefined, () => process.disconnect());
     });
 }
 
@@ -301,9 +304,9 @@ export async function compileScripts(b: Build): Promise<void> {
         }
     }
     for (const file of SERVER_INPUTS) {
-        const path = `${b.out}/server/${file}`;
-        if (fs.existsSync(path)) {
-            h.update(fs.readFileSync(path));
+        const input = `${b.out}/server/${file}`;
+        if (fs.existsSync(input)) {
+            h.update(fs.readFileSync(input));
         }
     }
     const fingerprint = h.digest('base64url');
@@ -335,16 +338,44 @@ export async function compileScripts(b: Build): Promise<void> {
 
     const before = ['script.dat', 'script.idx'].map(file => b.backup(`${b.out}/server/${file}`));
     const task: CompileTask = { src: b.src, out: b.out, constants, packs: Object.fromEntries(PACKS.map(type => [type, b.pack(type).serialize()])) };
-    const references = await new Promise<string>((resolve, reject) => {
-        const child = fork(fileURLToPath(import.meta.url), [], { execArgv: process.execArgv, env: { ...process.env, PACK_COMPILER: '1' } });
+    const { references, output } = await new Promise<{ references: string | null; output: string }>((resolve, reject) => {
+        let references: string | null = null;
+        let output = '';
+        const child = fork(fileURLToPath(import.meta.url), [], { silent: true, execArgv: process.execArgv, env: { ...process.env, PACK_COMPILER: '1' } });
         child.once('error', reject);
-        child.once('exit', () => reject(new Error('Script compiler failed')));
+        child.once('close', () => resolve({ references, output }));
         child.once('message', message => {
-            child.disconnect();
-            resolve(JSON.stringify(message));
+            references = JSON.stringify(message);
         });
+        for (const stream of [child.stdout!, child.stderr!]) {
+            stream.setEncoding('utf8');
+            stream.on('data', data => (output += data));
+        }
         child.send(task);
     });
+
+    const errors: string[] = [];
+    const other: string[] = [];
+    for (const line of output.split(/\r?\n/)) {
+        const diagnostic = line.match(/^(.+:\d+:\d+): ([A-Z_]+): (.*)$/);
+        if (diagnostic) {
+            const text = `${diagnostic[1].replace(path.resolve(b.src), b.src)}: ${diagnostic[3]}`;
+            if (diagnostic[2] === 'WARNING') {
+                printWarning(text);
+            } else {
+                errors.push(text);
+            }
+        } else if (line.trim() && !line.startsWith('    >')) {
+            other.push(line);
+        }
+    }
+
+    if (references === null) {
+        throw new Error(errors.length > 0 ? errors.join('\n') : ['Script compiler failed', ...other].join('\n'));
+    }
+    if (other.length > 0) {
+        printWarning(other.join('\n'));
+    }
 
     const after = ['script.dat', 'script.idx'].map(file => fs.readFileSync(`${b.out}/server/${file}`));
     if (after.some((data, i) => !before[i] || !data.equals(before[i]!))) {

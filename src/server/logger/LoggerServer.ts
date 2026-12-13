@@ -4,7 +4,7 @@ import { db, toDbDate } from '#/db/query.js';
 import { SessionLog } from '#/engine/entity/tracking/SessionLog.js';
 import { WealthTransactionEvent } from '#/engine/entity/tracking/WealthEvent.js';
 import Environment from '#/util/Environment.js';
-import { printInfo } from '#/util/Logger.js';
+import { printException, printInfo } from '#/util/Logger.js';
 
 export default class LoggerServer {
     private server: WebSocketServer;
@@ -86,7 +86,7 @@ export default class LoggerServer {
                         }
                     }
                 } catch (err) {
-                    console.error(err);
+                    printException('[Logger]: Failed to handle message', err);
                 }
             });
 
