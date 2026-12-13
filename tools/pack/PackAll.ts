@@ -20,7 +20,7 @@ import { shouldBuild, shouldBuildFileAny, shouldBuildFileList } from '#tools/pac
 
 const COMPILER_DIRECT_SOURCE_EXTENSIONS = ['.constant', '.dbrow', '.dbtable', '.inv', '.param', '.varbit', '.varn', '.varp', '.vars'];
 
-const MODEL_FLAG_CONFIG_EXTENSIONS = ['.idk', '.loc', '.npc', '.obj', '.spotanim'];
+const MODEL_FLAG_CONFIG_EXTENSIONS = ['.enum', '.idk', '.loc', '.npc', '.obj', '.param', '.spotanim', '.struct'];
 
 function shouldBuildFromScripts(exts: string[], out: string) {
     for (const ext of exts) {
@@ -154,22 +154,24 @@ export async function packAll(modelFlags: number[]) {
 
     packClientMidi(cache);
 
-    await packMaps(cache, modelFlags);
+    await packMaps(cache);
 
-    if (shouldRebuildVersionList) {
+    const referencesChanged = shouldBuildFileList(['data/pack/.cache/script_references.json'], 'data/pack/client/versionlist');
+
+    if (shouldRebuildVersionList || referencesChanged || !cache.has(0, 5)) {
         const rebuildModelFlagsForVersionList = async () => {
             const { rebuildModelFlags } = await import('#tools/pack/ModelFlags.js');
             await rebuildModelFlags(modelFlags);
         };
 
-        if (shouldRefreshModelFlags) {
+        if (shouldRefreshModelFlags || referencesChanged) {
             await rebuildModelFlagsForVersionList();
         } else if (!loadCachedModelFlags(modelFlags)) {
             await rebuildModelFlagsForVersionList();
         }
     }
 
-    packClientVersionList(cache, modelFlags); // relies on additional flags set during packMaps
+    packClientVersionList(cache, modelFlags);
 
     if (parentPort) {
         parentPort.postMessage({

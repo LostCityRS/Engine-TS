@@ -10,16 +10,7 @@ import { getArtifactManifestPath, getArtifactSourceStamp, loadArtifactManifest, 
 import { MapPack, shouldBuild, shouldBuildFile } from '#tools/pack/PackFile.js';
 import { didFileSetChange } from '#tools/pack/FsCache.js';
 
-let npcTypePromise = null;
 let worldmapPromise = null;
-
-async function getNpcType() {
-    if (!npcTypePromise) {
-        npcTypePromise = import('#/cache/config/NpcType.js').then(module => module.default);
-    }
-
-    return npcTypePromise;
-}
 
 async function getPackWorldmap() {
     if (!worldmapPromise) {
@@ -133,93 +124,7 @@ function readMap(lines) {
     return { land, loc, npc, obj };
 }
 
-function readMapSection(lines, ...sections) {
-    const sectionSet = new Set(sections);
-    const npc = new Map();
-    let section = null;
-
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        if (line.charCodeAt(0) === 61) {
-            section = line.slice(4, -4).slice(1, 4);
-            continue;
-        }
-        if (!sectionSet.has(section)) {
-            continue;
-        }
-
-        // only NPC parsing needed at this time for model flags
-        const colon = line.indexOf(':');
-        const sp1 = line.indexOf(' ');
-        const sp2 = line.indexOf(' ', sp1 + 1);
-
-        const level = line.charCodeAt(0) - 48;
-        const x = parseInt(line.slice(sp1 + 1, sp2));
-        const z = parseInt(line.slice(sp2 + 1, colon));
-        const key = (level << 12) | (x << 6) | z;
-        const data = line.slice(colon + 2);
-
-        const id = parseInt(data);
-        const entry = npc.get(key);
-        if (entry) {
-            entry.push(id);
-        } else {
-            npc.set(key, [id]);
-        }
-    }
-
-    return { npc };
-}
-
-function updateModelFlags(npcMap, modelFlags, NpcType) {
-    for (const [_key, ids] of npcMap) {
-        for (const id of ids) {
-            const type = NpcType.get(id);
-            if (type.models) {
-                for (const model of type.models) {
-                    modelFlags[model] |= 0x4;
-                }
-            }
-            if (type.heads) {
-                for (const model of type.heads) {
-                    modelFlags[model] |= 0x4;
-                }
-            }
-        }
-    }
-}
-
-export async function collectMapModelFlags(modelFlags) {
-    if (!fs.existsSync(`${Environment.build.srcDir}/maps`)) {
-        return;
-    }
-
-    const NpcType = await getNpcType();
-    NpcType.load('data/pack');
-
-    for (let id = 0; id < MapPack.max; id++) {
-        const name = MapPack.getById(id);
-        if (!name.startsWith('m')) {
-            continue;
-        }
-
-        const mapXZ = name.slice(1);
-        const file = `${Environment.build.srcDir}/maps/m${mapXZ}.jm2`;
-        if (!fs.existsSync(file)) {
-            continue;
-        }
-
-        const data = fs
-            .readFileSync(file, 'utf8')
-            .replace(/\r/g, '')
-            .split('\n')
-            .filter(x => x.length);
-        const map = readMapSection(data, 'NPC');
-        updateModelFlags(map.npc, modelFlags, NpcType);
-    }
-}
-
-export async function packMaps(cache, modelFlags) {
+export async function packMaps(cache) {
     if (!fs.existsSync(`${Environment.build.srcDir}/maps`)) {
         return false;
     }
@@ -254,7 +159,6 @@ export async function packMaps(cache, modelFlags) {
 
     let rebuildWorldmap = !fs.existsSync('data/pack/mapview/worldmap.jag');
     let rebuiltAnyMap = false;
-    let NpcType = null;
     for (const name of maps) {
         const mapXZ = name.slice(1);
         const file = `${Environment.build.srcDir}/maps/m${mapXZ}.jm2`;
@@ -464,13 +368,6 @@ export async function packMaps(cache, modelFlags) {
 
         artifactManifest[mapXZ] = sourceStamp;
         artifactManifestDirty = true;
-
-        if (!NpcType) {
-            NpcType = await getNpcType();
-            NpcType.load('data/pack');
-        }
-
-        updateModelFlags(map.npc, modelFlags, NpcType);
     }
 
     if (artifactManifestDirty) {
