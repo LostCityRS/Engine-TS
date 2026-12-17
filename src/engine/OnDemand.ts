@@ -76,6 +76,11 @@ class OnDemand {
             const file = buf.g2();
             const priority = buf.g1();
 
+            // keepalive
+            if (priority === 10) {
+                continue;
+            }
+
             if (archive > 3 || priority > 2) {
                 client.close();
                 return;

@@ -132,22 +132,22 @@ export default class HuntType extends ConfigType {
         } else if (code === 16) {
             this.checkInv = dat.g2();
             this.checkObj = dat.g2();
-            this.checkInvCondition = dat.gjstr();
+            this.checkInvCondition = dat.gstr();
             this.checkInvVal = dat.g4s();
         } else if (code === 17) {
             this.checkInv = dat.g2();
             this.checkObjParam = dat.g2();
-            this.checkInvCondition = dat.gjstr();
+            this.checkInvCondition = dat.gstr();
             this.checkInvVal = dat.g4s();
         } else if (code === 18) {
             this.checkInv = dat.g2();
             this.checkObjCat = dat.g2();
-            this.checkInvCondition = dat.gjstr();
+            this.checkInvCondition = dat.gstr();
             this.checkInvVal = dat.g4s();
         } else if (code > 18 && code < 22) {
-            this.checkVars.push({ varId: dat.g2(), condition: dat.gjstr(), val: dat.g4s() });
+            this.checkVars.push({ varId: dat.g2(), condition: dat.gstr(), val: dat.g4s() });
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized hunt config code: ${code}`);
         }

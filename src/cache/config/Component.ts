@@ -109,8 +109,8 @@ export default class Component {
 
                     for (let i = 0; i < childCount; i++) {
                         com.childId[i] = dat.g2();
-                        com.childX[i] = dat.g2s();
-                        com.childY[i] = dat.g2s();
+                        com.childX[i] = dat.g2b();
+                        com.childY[i] = dat.g2b();
                     }
                     break;
                 }
@@ -133,19 +133,19 @@ export default class Component {
 
                     for (let i = 0; i < 20; i++) {
                         if (dat.gbool()) {
-                            com.inventorySlotOffsetX[i] = dat.g2s();
-                            com.inventorySlotOffsetY[i] = dat.g2s();
-                            com.inventorySlotGraphic[i] = dat.gjstr();
+                            com.inventorySlotOffsetX[i] = dat.g2b();
+                            com.inventorySlotOffsetY[i] = dat.g2b();
+                            com.inventorySlotGraphic[i] = dat.gstr();
                         }
                     }
 
                     com.iop = new Array(5).fill(null);
                     for (let i = 0; i < 5; i++) {
-                        com.iop[i] = dat.gjstr();
+                        com.iop[i] = dat.gstr();
                     }
 
-                    com.actionVerb = dat.gjstr();
-                    com.action = dat.gjstr();
+                    com.actionVerb = dat.gstr();
+                    com.action = dat.gstr();
                     com.actionTarget = dat.g2();
                     break;
                 }
@@ -160,16 +160,16 @@ export default class Component {
                     com.center = dat.gbool();
                     com.font = dat.g1();
                     com.shadowed = dat.gbool();
-                    com.text = dat.gjstr();
-                    com.activeText = dat.gjstr();
+                    com.text = dat.gstr();
+                    com.activeText = dat.gstr();
                     com.colour = dat.g4s();
                     com.activeColour = dat.g4s();
                     com.overColour = dat.g4s();
                     com.activeOverColour = dat.g4s();
                     break;
                 case Component.TYPE_SPRITE:
-                    com.graphic = dat.gjstr();
-                    com.activeGraphic = dat.gjstr();
+                    com.graphic = dat.gstr();
+                    com.activeGraphic = dat.gstr();
                     break;
                 case Component.TYPE_MODEL: {
                     com.model = dat.g1();
@@ -206,12 +206,12 @@ export default class Component {
                     com.font = dat.g1();
                     com.shadowed = dat.gbool();
                     com.colour = dat.g4s();
-                    com.marginX = dat.g2s();
-                    com.marginY = dat.g2s();
+                    com.marginX = dat.g2b();
+                    com.marginY = dat.g2b();
                     com.operable = dat.gbool();
                     com.iop = new Array(5).fill(null);
                     for (let i = 0; i < 5; i++) {
-                        com.iop[i] = dat.gjstr();
+                        com.iop[i] = dat.gstr();
                     }
                     break;
                 }
@@ -221,15 +221,15 @@ export default class Component {
                 case Component.NO_BUTTON:
                     break;
                 case Component.TARGET_BUTTON:
-                    com.actionVerb = dat.gjstr();
-                    com.action = dat.gjstr();
+                    com.actionVerb = dat.gstr();
+                    com.action = dat.gstr();
                     com.actionTarget = dat.g2();
                     break;
                 case Component.BUTTON:
                 case Component.TOGGLE_BUTTON:
                 case Component.SELECT_BUTTON:
                 case Component.PAUSE_BUTTON:
-                    com.option = dat.gjstr();
+                    com.option = dat.gstr();
                     break;
             }
 
@@ -243,7 +243,7 @@ export default class Component {
 
         while (dat.available > 0) {
             const id = dat.g2();
-            const debugname = dat.gjstr();
+            const debugname = dat.gstr();
             const overlay = dat.gbool();
 
             Component.components[id].comName = debugname;

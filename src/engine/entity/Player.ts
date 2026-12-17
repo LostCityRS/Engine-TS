@@ -219,7 +219,7 @@ export default class Player extends PathingEntity {
             const varp = VarPlayerType.get(id);
             if (varp.scope === VarPlayerType.SCOPE_PERM && this.vars[id] !== 0) {
                 sav.p2(id);
-                sav.pVarInt(this.vars[id]);
+                sav.pvarint(this.vars[id]);
             }
         }
 

@@ -48,12 +48,11 @@ async function run(): Promise<void> {
         const start = performance.now();
         const { changed, maps } = await packer.build(full ? null : hints);
         const time = `${(performance.now() - start).toFixed(0)}ms`;
+
         if (changed.size > 0 || maps.size > 0) {
             const text = `Packed in ${time}`;
             parentPort?.postMessage({ type: 'dev_progress', ...(announce ? { broadcast: text } : { text }) });
             parentPort?.postMessage({ type: 'dev_reload', changed: Array.from(changed), maps: Array.from(maps) });
-        } else if (announce) {
-            parentPort?.postMessage({ type: 'dev_progress', broadcast: `No changes found in ${time}` });
         }
     } catch (err) {
         parentPort?.postMessage({ type: 'dev_failure', error: err instanceof Error ? err.message : String(err) });

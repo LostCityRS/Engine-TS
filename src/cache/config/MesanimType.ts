@@ -3,7 +3,6 @@ import fs from 'fs';
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import Packet from '#/io/Packet.js';
 
-
 export default class MesanimType extends ConfigType {
     private static configNames = new Map<string, number>();
     private static configs: MesanimType[] = [];
@@ -63,7 +62,7 @@ export default class MesanimType extends ConfigType {
         if (code >= 1 && code < 5) {
             this.len[code - 1] = dat.g2();
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized mesanim config code: ${code}`);
         }
