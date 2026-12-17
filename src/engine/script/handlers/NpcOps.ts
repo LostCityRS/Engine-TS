@@ -5,6 +5,7 @@ import SpotanimType from '#/cache/config/SpotanimType.js';
 import { CoordGrid } from '#/engine/CoordGrid.js';
 import Entity from '#/engine/entity/Entity.js';
 import { EntityLifeCycle } from '#/engine/entity/EntityLifeCycle.js';
+import HeroPoints from '#/engine/entity/HeroPoints.js';
 import { HuntVis } from '#/engine/entity/hunt/HuntVis.js';
 import { Interaction } from '#/engine/entity/Interaction.js';
 import Loc from '#/engine/entity/Loc.js';
@@ -127,7 +128,7 @@ const NpcOps: CommandHandlers = {
     },
 
     [ScriptOpcode.NPC_FINDHERO]: state => {
-        const hash64 = state.activeNpc.heroPoints.findHero();
+        const hash64 = state.activeNpc.heroPoints?.findHero() ?? -1n;
         if (hash64 === -1n) {
             state.pushInt(0);
             return;
@@ -267,7 +268,7 @@ const NpcOps: CommandHandlers = {
         npc.levels[stat] = Math.min(healed, base);
 
         if (stat === NpcStat.HITPOINTS && npc.levels[stat] >= npc.baseLevels[stat]) {
-            npc.heroPoints.clear();
+            npc.heroPoints = null;
         }
     },
 
@@ -491,7 +492,7 @@ const NpcOps: CommandHandlers = {
 
     // https://x.com/JagexAsh/status/1704492467226091853
     [ScriptOpcode.NPC_HEROPOINTS]: state => {
-        state.activeNpc.heroPoints.addHero(state.activePlayer.hash64, check(state.popInt(), NumberNotNull));
+        (state.activeNpc.heroPoints ??= new HeroPoints(16)).addHero(state.activePlayer.hash64, check(state.popInt(), NumberNotNull));
     },
 
     // https://x.com/JagexAsh/status/1780932943038345562

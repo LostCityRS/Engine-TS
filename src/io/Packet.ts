@@ -264,14 +264,13 @@ export default class Packet extends DoublyLinkable {
 
     // for whatever reason, not jstr like the put version
     gstr(terminator: number = 10): string {
-        const view: DataView = this.view;
-        const length: number = view.byteLength;
-        let str: string = '';
-        let b: number;
-        while ((b = view.getUint8(this.pos++)) !== terminator && this.pos < length) {
-            str += String.fromCharCode(b);
+        const start = this.pos;
+        let end = this.data.indexOf(terminator, start);
+        if (end === -1) {
+            end = this.data.length - 1;
         }
-        return str;
+        this.pos = end + 1;
+        return Buffer.from(this.data.buffer, this.data.byteOffset + start, end - start).toString('latin1');
     }
 
     // "smart": -64 to 63, -16384 to 16383

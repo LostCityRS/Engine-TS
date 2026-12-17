@@ -72,7 +72,7 @@ export default class Npc extends PathingEntity {
 
     stuckCounter: number = 0;
 
-    heroPoints: HeroPoints = new HeroPoints(16); // be sure to reset when stats are recovered/reset
+    heroPoints: HeroPoints | null = null; // be sure to reset when stats are recovered/reset
 
     constructor(level: number, x: number, z: number, width: number, length: number, lifecycle: EntityLifeCycle, nid: number, type: number, blockWalk: BlockWalk) {
         super(level, x, z, width, length, lifecycle, blockWalk, MoveStrategy.NAIVE, NpcInfoProt.FACE_COORD, NpcInfoProt.FACE_ENTITY);
@@ -297,7 +297,7 @@ export default class Npc extends PathingEntity {
                 this.levels[index] = level;
                 this.baseLevels[index] = level;
             }
-            this.heroPoints.clear();
+            this.heroPoints = null;
             this.queue.clear();
             this.activeScript = null;
             this.delayed = false;
