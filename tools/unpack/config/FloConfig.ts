@@ -34,7 +34,7 @@ export function unpackFloConfig(config: ConfigIdx, id: number): string[] {
         } else if (code === 5) {
             def.push('occlude=no');
         } else if (code === 6) {
-            const _debugname = dat.gjstr();
+            const _debugname = dat.gstr();
 
             // console.log(id + '=' + debugname);
             // def.push(`debugname=${debugname}`);

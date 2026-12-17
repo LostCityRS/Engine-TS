@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import Jagfile from '#/io/Jagfile.js';
 import Packet from '#/io/Packet.js';
@@ -75,7 +74,7 @@ export default class VarBitType extends ConfigType {
             this.startbit = dat.g1();
             this.endbit = dat.g1();
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             printError(`Unrecognized varbit config code: ${code}`);
         }

@@ -144,8 +144,8 @@ class IfType {
 
                 for (let i: number = 0; i < childCount; i++) {
                     com.childId[i] = dat.g2();
-                    com.childX[i] = dat.g2s();
-                    com.childY[i] = dat.g2s();
+                    com.childX[i] = dat.g2b();
+                    com.childY[i] = dat.g2b();
                 }
             }
 
@@ -167,15 +167,15 @@ class IfType {
 
                 for (let i: number = 0; i < 20; i++) {
                     if (dat.gbool()) {
-                        com.invSlotOffsetX[i] = dat.g2s();
-                        com.invSlotOffsetY[i] = dat.g2s();
-                        com.invSlotSprite[i] = dat.gjstr();
+                        com.invSlotOffsetX[i] = dat.g2b();
+                        com.invSlotOffsetY[i] = dat.g2b();
+                        com.invSlotSprite[i] = dat.gstr();
                     }
                 }
 
                 com.iops = new Array(5);
                 for (let i: number = 0; i < 5; i++) {
-                    const iop: string = dat.gjstr();
+                    const iop: string = dat.gstr();
                     com.iops[i] = iop;
 
                     if (iop.length === 0) {
@@ -195,8 +195,8 @@ class IfType {
             }
 
             if (com.comType === ComponentType.TYPE_TEXT) {
-                com.text = dat.gjstr();
-                com.activeText = dat.gjstr();
+                com.text = dat.gstr();
+                com.activeText = dat.gstr();
             }
 
             if (com.comType === ComponentType.TYPE_UNUSED || com.comType === ComponentType.TYPE_RECT || com.comType === ComponentType.TYPE_TEXT) {
@@ -210,8 +210,8 @@ class IfType {
             }
 
             if (com.comType === ComponentType.TYPE_GRAPHIC) {
-                com.graphic = dat.gjstr();
-                com.activeGraphic = dat.gjstr();
+                com.graphic = dat.gstr();
+                com.activeGraphic = dat.gstr();
             }
 
             if (com.comType === ComponentType.TYPE_MODEL) {
@@ -250,13 +250,13 @@ class IfType {
 
                 com.shadowed = dat.gbool();
                 com.colour = dat.g4s();
-                com.marginX = dat.g2s();
-                com.marginY = dat.g2s();
+                com.marginX = dat.g2b();
+                com.marginY = dat.g2b();
                 com.interactable = dat.gbool();
 
                 com.iops = new Array(5);
                 for (let i: number = 0; i < 5; i++) {
-                    const iop: string = dat.gjstr();
+                    const iop: string = dat.gstr();
                     com.iops[i] = iop;
 
                     if (iop.length === 0) {
@@ -266,13 +266,13 @@ class IfType {
             }
 
             if (com.buttonType === ButtonType.BUTTON_TARGET || com.comType === ComponentType.TYPE_INV) {
-                com.actionVerb = dat.gjstr();
-                com.action = dat.gjstr();
+                com.actionVerb = dat.gstr();
+                com.action = dat.gstr();
                 com.actionTarget = dat.g2();
             }
 
             if (com.buttonType === ButtonType.BUTTON_OK || com.buttonType === ButtonType.BUTTON_TOGGLE || com.buttonType === ButtonType.BUTTON_SELECT || com.buttonType === ButtonType.BUTTON_CONTINUE) {
-                com.option = dat.gjstr();
+                com.option = dat.gstr();
             }
         }
     }

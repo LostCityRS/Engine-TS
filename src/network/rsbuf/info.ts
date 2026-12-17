@@ -28,9 +28,9 @@ export class PlayerInfoEncoder {
         }
 
         this.buf.pos = 0;
-        this.buf.bitPos = 0;
+        this.buf.bitpos = 0;
         this.updates.pos = 0;
-        this.updates.bitPos = 0;
+        this.updates.bitpos = 0;
 
         this.buf.bits();
         const bytes1 = this.writeLocalPlayer(renderer, player);
@@ -262,7 +262,7 @@ export class PlayerInfoEncoder {
     }
 
     private fits(bytes: number, bitsToAdd: number, bytesToAdd: number): boolean {
-        return ((this.buf.bitPos + bitsToAdd + 7) >> 3) + bytes + bytesToAdd <= 4997;
+        return ((this.buf.bitpos + bitsToAdd + 7) >> 3) + bytes + bytesToAdd <= 4997;
     }
 }
 
@@ -282,9 +282,9 @@ export class NpcInfoEncoder {
         }
 
         this.buf.pos = 0;
-        this.buf.bitPos = 0;
+        this.buf.bitpos = 0;
         this.updates.pos = 0;
-        this.updates.bitPos = 0;
+        this.updates.bitpos = 0;
 
         this.buf.bits();
         const bytes = this.writeNpcs(npcs, renderer, player, pos);
@@ -466,6 +466,6 @@ export class NpcInfoEncoder {
     }
 
     private fits(bytes: number, bitsToAdd: number, bytesToAdd: number): boolean {
-        return ((this.buf.bitPos + bitsToAdd + 7) >> 3) + bytes + bytesToAdd <= 4997;
+        return ((this.buf.bitpos + bitsToAdd + 7) >> 3) + bytes + bytesToAdd <= 4997;
     }
 }

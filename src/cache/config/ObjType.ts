@@ -186,9 +186,9 @@ export default class ObjType extends ConfigType {
         if (code === 1) {
             this.model = dat.g2();
         } else if (code === 2) {
-            this.name = dat.gjstr();
+            this.name = dat.gstr();
         } else if (code === 3) {
-            this.desc = dat.gjstr();
+            this.desc = dat.gstr();
         } else if (code === 4) {
             this.zoom2d = dat.g2();
         } else if (code === 5) {
@@ -196,9 +196,9 @@ export default class ObjType extends ConfigType {
         } else if (code === 6) {
             this.yan2d = dat.g2();
         } else if (code === 7) {
-            this.xof2d = dat.g2s();
+            this.xof2d = dat.g2b();
         } else if (code === 8) {
-            this.yof2d = dat.g2s();
+            this.yof2d = dat.g2b();
         } else if (code === 10) {
             this.code10 = dat.g2();
         } else if (code === 11) {
@@ -226,9 +226,9 @@ export default class ObjType extends ConfigType {
         } else if (code === 27) {
             this.wearpos3 = dat.g1();
         } else if (code >= 30 && code < 35) {
-            this.op[code - 30] = dat.gjstr();
+            this.op[code - 30] = dat.gstr();
         } else if (code >= 35 && code < 40) {
-            this.iop[code - 35] = dat.gjstr();
+            this.iop[code - 35] = dat.gstr();
         } else if (code === 40) {
             const count = dat.g1();
             this.recol_s = new Uint16Array(count);
@@ -239,7 +239,7 @@ export default class ObjType extends ConfigType {
                 this.recol_d[i] = dat.g2();
             }
         } else if (code === 75) {
-            this.weight = dat.g2s();
+            this.weight = dat.g2b();
         } else if (code === 78) {
             this.manwear3 = dat.g2();
         } else if (code === 79) {
@@ -286,7 +286,7 @@ export default class ObjType extends ConfigType {
         } else if (code === 249) {
             this.params = ParamHelper.decodeParams(dat);
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             printFatalError(`Unrecognized obj config code: ${code}\nThis error comes from the packed data being out of sync, try running ` + kleur.green().bold('npm run build') + ', then restarting this.');
         }

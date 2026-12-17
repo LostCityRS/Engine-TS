@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import Jagfile from '#/io/Jagfile.js';
 import Packet from '#/io/Packet.js';
@@ -94,7 +93,7 @@ export default class FloType extends ConfigType {
         } else if (code === 5) {
             this.occlude = false;
         } else if (code === 6) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized flo config code: ${code}`);
         }

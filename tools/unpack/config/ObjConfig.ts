@@ -71,10 +71,10 @@ export function unpackObjConfig(config: ConfigIdx, id: number, compare?: ConfigI
                 def.push(`model=${model}`);
             }
         } else if (code === 2) {
-            const name = dat.gjstr();
+            const name = dat.gstr();
             def.push(`name=${name}`);
         } else if (code === 3) {
-            const desc = dat.gjstr();
+            const desc = dat.gstr();
             def.push(`desc=${desc}`);
         } else if (code === 4) {
             const zoom2d = dat.g2();
@@ -86,10 +86,10 @@ export function unpackObjConfig(config: ConfigIdx, id: number, compare?: ConfigI
             const yan2d = dat.g2();
             def.push(`2dyan=${yan2d}`);
         } else if (code === 7) {
-            const xof2d = dat.g2s();
+            const xof2d = dat.g2b();
             def.push(`2dxof=${xof2d}`);
         } else if (code === 8) {
-            const yof2d = dat.g2s();
+            const yof2d = dat.g2b();
             def.push(`2dyof=${yof2d}`);
         } else if (code === 10) {
             const seqId = dat.g2();
@@ -155,11 +155,11 @@ export function unpackObjConfig(config: ConfigIdx, id: number, compare?: ConfigI
             }
         } else if (code >= 30 && code < 35) {
             const index = code - 30 + 1;
-            const op = dat.gjstr();
+            const op = dat.gstr();
             def.push(`op${index}=${op}`);
         } else if (code >= 35 && code < 40) {
             const index = code - 35 + 1;
-            const op = dat.gjstr();
+            const op = dat.gstr();
             def.push(`iop${index}=${op}`);
         } else if (code === 40) {
             const count = dat.g1();

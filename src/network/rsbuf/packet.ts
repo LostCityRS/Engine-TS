@@ -3,7 +3,7 @@ export class Packet {
     private readonly view: DataView;
 
     pos = 0;
-    bitPos = 0;
+    bitpos = 0;
 
     constructor(length: number) {
         this.data = new Uint8Array(length);
@@ -46,16 +46,16 @@ export class Packet {
     }
 
     bits(): void {
-        this.bitPos = this.pos << 3;
+        this.bitpos = this.pos << 3;
     }
 
     bytes(): void {
-        this.pos = (this.bitPos + 7) >> 3;
+        this.pos = (this.bitpos + 7) >> 3;
     }
 
     pbit(n: number, value: number): void {
-        const pos = this.bitPos;
-        this.bitPos += n;
+        const pos = this.bitpos;
+        this.bitpos += n;
 
         let bytePos = pos >> 3;
         let remaining = 8 - (pos & 7);

@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import ScriptVarType from '#/cache/config/ScriptVarType.js';
 import Packet from '#/io/Packet.js';
@@ -71,14 +70,14 @@ export default class EnumType extends ConfigType {
         } else if (code === 2) {
             this.outputtype = dat.g1();
         } else if (code === 3) {
-            this.defaultString = dat.gjstr();
+            this.defaultString = dat.gstr();
         } else if (code === 4) {
             this.defaultInt = dat.g4s();
         } else if (code === 5) {
             const count = dat.g2();
 
             for (let i = 0; i < count; i++) {
-                this.values.set(dat.g4s(), dat.gjstr());
+                this.values.set(dat.g4s(), dat.gstr());
             }
         } else if (code === 6) {
             const count = dat.g2();
@@ -87,7 +86,7 @@ export default class EnumType extends ConfigType {
                 this.values.set(dat.g4s(), dat.g4s());
             }
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized enum config code: ${code}`);
         }

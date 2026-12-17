@@ -119,9 +119,9 @@ export default class LocType extends ConfigType {
                 this.shapes[i] = dat.g1();
             }
         } else if (code === 2) {
-            this.name = dat.gjstr();
+            this.name = dat.gstr();
         } else if (code === 3) {
-            this.desc = dat.gjstr();
+            this.desc = dat.gstr();
         } else if (code === 5) {
             const count = dat.g1();
             this.models = new Uint16Array(count);
@@ -163,7 +163,7 @@ export default class LocType extends ConfigType {
                 this.op = new Array(5).fill(null);
             }
 
-            this.op[code - 30] = dat.gjstr();
+            this.op[code - 30] = dat.gstr();
         } else if (code === 40) {
             const count = dat.g1();
             this.recol_s = new Uint16Array(count);
@@ -192,11 +192,11 @@ export default class LocType extends ConfigType {
         } else if (code === 69) {
             this.forceapproach = dat.g1();
         } else if (code === 70) {
-            this.offsetx = dat.g2s();
+            this.offsetx = dat.g2b();
         } else if (code === 71) {
-            this.offsety = dat.g2s();
+            this.offsety = dat.g2b();
         } else if (code === 72) {
-            this.offsetz = dat.g2s();
+            this.offsetz = dat.g2b();
         } else if (code === 73) {
             this.forcedecor = true;
         } else if (code === 74) {
@@ -217,7 +217,7 @@ export default class LocType extends ConfigType {
         } else if (code === 249) {
             this.params = ParamHelper.decodeParams(dat);
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             printFatalError(`Unrecognized loc config code: ${code}\nThis error comes from the packed data being out of sync, try running ` + kleur.green().bold('npm run build') + ', then restarting this.');
         }

@@ -79,10 +79,10 @@ export function unpackNpcConfig(config: ConfigIdx, id: number, compare?: ConfigI
                 }
             }
         } else if (code === 2) {
-            const name = dat.gjstr();
+            const name = dat.gstr();
             def.push(`name=${name}`);
         } else if (code === 3) {
-            const desc = dat.gjstr();
+            const desc = dat.gstr();
             def.push(`desc=${desc}`);
         } else if (code === 12) {
             const size = dat.g1b();
@@ -111,7 +111,7 @@ export function unpackNpcConfig(config: ConfigIdx, id: number, compare?: ConfigI
             def.push(`walkanim=${walkanim},${walkanim_b},${walkanim_l},${walkanim_r}`);
         } else if (code >= 30 && code < 35) {
             const index = code - 30 + 1;
-            const op = dat.gjstr();
+            const op = dat.gstr();
             def.push(`op${index}=${op}`);
         } else if (code === 40) {
             const count = dat.g1();

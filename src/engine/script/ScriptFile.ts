@@ -94,8 +94,8 @@ export default class ScriptFile {
         }
 
         stream.pos = 0;
-        script.info.scriptName = stream.gjstr(0);
-        script.info.sourceFilePath = stream.gjstr(0);
+        script.info.scriptName = stream.gstr(0);
+        script.info.sourceFilePath = stream.gstr(0);
         script.info.lookupKey = stream.g4s();
         const parameterTypeCount = stream.g1();
         for (let i = 0; i < parameterTypeCount; i++) {
@@ -113,7 +113,7 @@ export default class ScriptFile {
             const opcode = stream.g2();
 
             if (opcode === ScriptOpcode.PUSH_CONSTANT_STRING) {
-                script.stringOperands[instr] = stream.gjstr(0);
+                script.stringOperands[instr] = stream.gstr(0);
             } else if (isLargeOperand(opcode)) {
                 script.intOperands[instr] = stream.g4s();
             } else {

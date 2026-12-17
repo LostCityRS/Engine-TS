@@ -28,7 +28,7 @@ console.log('----');
 const labels = worldmap.read('labels.dat')!;
 const labelCount = labels.g2();
 for (let i = 0; i < labelCount; i++) {
-    const text = labels.gjstr();
+    const text = labels.gstr();
     const x = labels.g2();
     const y = labels.g2();
     const font = labels.g1();

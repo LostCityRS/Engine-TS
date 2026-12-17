@@ -55,9 +55,9 @@ export function unpackLocModels(config: ConfigIdx, id: number): LocModels {
                 });
             }
         } else if (code === 2) {
-            dat.gjstr();
+            dat.gstr();
         } else if (code === 3) {
-            dat.gjstr();
+            dat.gstr();
         } else if (code === 5) {
             // multiple models for the default shape
             const count = dat.g1();
@@ -98,7 +98,7 @@ export function unpackLocModels(config: ConfigIdx, id: number): LocModels {
         } else if (code === 39) {
             dat.g1b();
         } else if (code >= 30 && code < 35) {
-            dat.gjstr();
+            dat.gstr();
         } else if (code === 40) {
             const count = dat.g1();
 
@@ -123,11 +123,11 @@ export function unpackLocModels(config: ConfigIdx, id: number): LocModels {
         } else if (code === 69) {
             dat.g1();
         } else if (code === 70) {
-            dat.g2s();
+            dat.g2b();
         } else if (code === 71) {
-            dat.g2s();
+            dat.g2b();
         } else if (code === 72) {
-            dat.g2s();
+            dat.g2b();
         } else if (code === 73) {
             // no-op
         } else if (code === 74) {
@@ -216,10 +216,10 @@ export function unpackLocConfig(config: ConfigIdx, id: number): string[] {
                 addModel(name);
             }
         } else if (code === 2) {
-            const name = dat.gjstr();
+            const name = dat.gstr();
             def.push(`name=${name}`);
         } else if (code === 3) {
-            const desc = dat.gjstr();
+            const desc = dat.gstr();
             def.push(`desc=${desc}`);
         } else if (code === 5) {
             const count = dat.g1();
@@ -268,7 +268,7 @@ export function unpackLocConfig(config: ConfigIdx, id: number): string[] {
             def.push(`contrast=${contrast}`);
         } else if (code >= 30 && code < 35) {
             const index = code - 30 + 1;
-            const op = dat.gjstr();
+            const op = dat.gstr();
             def.push(`op${index}=${op}`);
         } else if (code === 40) {
             const count = dat.g1();
@@ -312,13 +312,13 @@ export function unpackLocConfig(config: ConfigIdx, id: number): string[] {
 
             def.push(`forceapproach=${forceapproach}`);
         } else if (code === 70) {
-            const offsetx = dat.g2s();
+            const offsetx = dat.g2b();
             def.push(`offsetx=${offsetx}`);
         } else if (code === 71) {
-            const offsety = dat.g2s();
+            const offsety = dat.g2b();
             def.push(`offsety=${offsety}`);
         } else if (code === 72) {
-            const offsetz = dat.g2s();
+            const offsetz = dat.g2b();
             def.push(`offsetz=${offsetz}`);
         } else if (code === 73) {
             def.push('forcedecor=yes');
