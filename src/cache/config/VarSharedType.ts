@@ -67,7 +67,7 @@ export default class VarSharedType extends ConfigType {
                 this.type = dat.g1();
                 break;
             case 250:
-                this.debugname = dat.gjstr();
+                this.debugname = dat.gstr();
                 break;
             default:
                 printError(`Unrecognized vars config code: ${code}`);

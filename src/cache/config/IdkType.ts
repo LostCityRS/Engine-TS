@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import Jagfile from '#/io/Jagfile.js';
 import Packet from '#/io/Packet.js';
@@ -89,7 +88,7 @@ export default class IdkType extends ConfigType {
         } else if (code >= 60 && code < 70) {
             this.heads[code - 60] = dat.g2();
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized idk config code: ${code}`);
         }

@@ -142,7 +142,7 @@ export default class SeqType extends ConfigType {
         } else if (code === 11) {
             this.duplicatebehaviour = dat.g1();
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized seq config code: ${code}`);
         }

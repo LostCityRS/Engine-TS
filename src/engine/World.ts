@@ -2276,8 +2276,8 @@ class World {
             client.encryptor = new Isaac(seed);
 
             const uid = World.loginBuf.g4s();
-            const username = World.loginBuf.gjstr();
-            const password = World.loginBuf.gjstr();
+            const username = World.loginBuf.gstr();
+            const password = World.loginBuf.gstr();
 
             if (Environment.node.production && Environment.node.rateLimitDeviceLogin > 0) {
                 const last = this.loginDeviceAttempts.get(`${uid}@${client.remoteAddress}`);

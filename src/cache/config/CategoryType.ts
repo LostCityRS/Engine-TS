@@ -3,7 +3,6 @@ import fs from 'fs';
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import Packet from '#/io/Packet.js';
 
-
 // this is a virtual type (just contains debugname) so we have an easily reloadable, portable category lookup
 export default class CategoryType extends ConfigType {
     private static configNames = new Map<string, number>();
@@ -61,7 +60,7 @@ export default class CategoryType extends ConfigType {
 
     decode(code: number, dat: Packet) {
         if (code === 1) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         }
     }
 

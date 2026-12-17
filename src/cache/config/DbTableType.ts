@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import ScriptVarType from '#/cache/config/ScriptVarType.js';
 import Packet from '#/io/Packet.js';
@@ -92,12 +91,12 @@ export default class DbTableType extends ConfigType {
                 }
             }
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else if (code === 251) {
             this.columnNames = new Array(dat.g1());
 
             for (let i = 0; i < this.columnNames.length; i++) {
-                this.columnNames[i] = dat.gjstr();
+                this.columnNames[i] = dat.gstr();
             }
         } else if (code === 252) {
             this.props = new Array(dat.g1());
@@ -133,7 +132,7 @@ export default class DbTableType extends ConfigType {
                 const index = typeId + fieldId * types.length;
 
                 if (type === ScriptVarType.STRING) {
-                    values[index] = dat.gjstr();
+                    values[index] = dat.gstr();
                 } else {
                     values[index] = dat.g4s();
                 }

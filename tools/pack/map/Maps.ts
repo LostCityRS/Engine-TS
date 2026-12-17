@@ -156,19 +156,19 @@ function encodeLocs(loc: Map<number, Loc[]>, out: Packet): void {
     let i = 0;
     while (i < list.length) {
         const id = list[i].id;
-        out.psmart(id - lastLocId);
+        out.psmarts(id - lastLocId);
         lastLocId = id;
 
         let lastLocData = 0;
         while (i < list.length && list[i].id === id) {
             const { key, shape, angle } = list[i++];
-            out.psmart(key - lastLocData + 1);
+            out.psmarts(key - lastLocData + 1);
             lastLocData = key;
             out.p1((shape << 2) | angle);
         }
-        out.psmart(0);
+        out.psmarts(0);
     }
-    out.psmart(0);
+    out.psmarts(0);
 }
 
 const PARTS: MapPart[] = ['m', 'l', 'n', 'o'];
