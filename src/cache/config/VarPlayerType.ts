@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import ScriptVarType from '#/cache/config/ScriptVarType.js';
 import Jagfile from '#/io/Jagfile.js';
@@ -97,7 +96,7 @@ export default class VarPlayerType extends ConfigType {
         } else if (code === 6) {
             this.transmit = true;
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             printError(`Unrecognized varp config code: ${code}`);
         }

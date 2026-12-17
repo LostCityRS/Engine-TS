@@ -31,7 +31,7 @@ export const ParamHelper = {
             const isString = dat.gbool();
 
             if (isString) {
-                params.set(key, dat.gjstr());
+                params.set(key, dat.gstr());
             } else {
                 params.set(key, dat.g4s());
             }

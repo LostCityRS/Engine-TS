@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import ScriptVarType from '#/cache/config/ScriptVarType.js';
 import Packet from '#/io/Packet.js';
@@ -66,7 +65,7 @@ export default class VarNpcType extends ConfigType {
         if (code === 1) {
             this.type = dat.g1();
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             printError(`Unrecognized varn config code: ${code}`);
         }
