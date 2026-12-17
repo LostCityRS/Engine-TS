@@ -8,8 +8,8 @@ export interface ScriptInfo {
     sourceFilePath: string;
     lookupKey: number;
     parameterTypes: number[];
-    pcs: number[];
-    lines: number[];
+    pcs: Int32Array;
+    lines: Int32Array;
 }
 
 export type SwitchTable = {
@@ -40,8 +40,8 @@ export default class ScriptFile {
         sourceFilePath: '<unknown>',
         lookupKey: -1,
         parameterTypes: [],
-        pcs: [],
-        lines: []
+        pcs: new Int32Array(0),
+        lines: new Int32Array(0)
     };
 
     readonly id: number;
@@ -50,8 +50,8 @@ export default class ScriptFile {
     intArgCount = 0;
     stringArgCount = 0;
     switchTables: SwitchTable[] = [];
-    opcodes: number[] = [];
-    intOperands: number[] = [];
+    opcodes: Uint16Array = new Uint16Array(0);
+    intOperands: Int32Array = new Int32Array(0);
     stringOperands: string[] = [];
 
     // decodes the same binary format as clientscript2
@@ -73,7 +73,9 @@ export default class ScriptFile {
         stream.pos = trailerPos;
 
         const script = new ScriptFile(id);
-        const _instructions = stream.g4s(); // we don't need to preallocate anything in JS, but still need to read it
+        const instructions = stream.g4s();
+        script.opcodes = new Uint16Array(instructions);
+        script.intOperands = new Int32Array(instructions);
         script.intLocalCount = stream.g2();
         script.stringLocalCount = stream.g2();
         script.intArgCount = stream.g2();
@@ -103,9 +105,11 @@ export default class ScriptFile {
         }
 
         const lineNumberTableLength = stream.g2();
+        script.info.pcs = new Int32Array(lineNumberTableLength);
+        script.info.lines = new Int32Array(lineNumberTableLength);
         for (let i = 0; i < lineNumberTableLength; i++) {
-            script.info.pcs.push(stream.g4s());
-            script.info.lines.push(stream.g4s());
+            script.info.pcs[i] = stream.g4s();
+            script.info.lines[i] = stream.g4s();
         }
 
         let instr = 0;
@@ -113,7 +117,9 @@ export default class ScriptFile {
             const opcode = stream.g2();
 
             if (opcode === ScriptOpcode.PUSH_CONSTANT_STRING) {
-                script.stringOperands[instr] = stream.gstr(0);
+                // deviates from cs2 runtime so scriptOperands is densely packed
+                script.intOperands[instr] = script.stringOperands.length;
+                script.stringOperands.push(stream.gstr(0));
             } else if (isLargeOperand(opcode)) {
                 script.intOperands[instr] = stream.g4s();
             } else {
@@ -121,6 +127,10 @@ export default class ScriptFile {
             }
 
             script.opcodes[instr++] = opcode;
+        }
+
+        if (instr !== instructions) {
+            throw new Error('Invalid script file (instruction count)');
         }
 
         return script;
