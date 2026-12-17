@@ -7,7 +7,7 @@ export default class ClientCheatDecoder extends ClientGameMessageDecoder<ClientC
     prot = ClientGameProt.CLIENT_CHEAT;
 
     decode(buf: Packet) {
-        const input = buf.gjstr();
+        const input = buf.gstr();
 
         return new ClientCheat(input);
     }
