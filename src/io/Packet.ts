@@ -69,7 +69,7 @@ export default class Packet extends DoublyLinkable {
 
     // runtime
     pos: number = 0;
-    bitPos: number = 0;
+    bitpos: number = 0;
 
     constructor(src: Uint8Array | null) {
         if (!src) {
@@ -205,6 +205,7 @@ export default class Packet extends DoublyLinkable {
         return this.view.getUint8(this.pos++);
     }
 
+    // "byte" (signed)
     g1b(): number {
         return this.view.getInt8(this.pos++);
     }
@@ -215,7 +216,8 @@ export default class Packet extends DoublyLinkable {
         return result;
     }
 
-    g2s(): number {
+    // "byte" (signed)
+    g2b(): number {
         const result: number = this.view.getInt16(this.pos);
         this.pos += 2;
         return result;
@@ -260,7 +262,8 @@ export default class Packet extends DoublyLinkable {
         return this.g1() === 1;
     }
 
-    gjstr(terminator: number = 10): string {
+    // for whatever reason, not jstr like the put version
+    gstr(terminator: number = 10): string {
         const view: DataView = this.view;
         const length: number = view.byteLength;
         let str: string = '';
@@ -271,10 +274,14 @@ export default class Packet extends DoublyLinkable {
         return str;
     }
 
+    // "smart": -64 to 63, -16384 to 16383
+    // would make more sense if s-suffix meant signed but an unstripped Packet.java shows this is correct
     gsmart(): number {
         return this.view.getUint8(this.pos) < 0x80 ? this.g1() - 0x40 : this.g2() - 0xc000;
     }
 
+    // "smart" s... (size? short?): 0 to 127, 0 to 32767
+    // would make more sense if s-suffix meant signed but an unstripped Packet.java shows this is correct
     gsmarts(): number {
         return this.view.getUint8(this.pos) < 0x80 ? this.g1() : this.g2() - 0x8000;
     }
@@ -284,7 +291,7 @@ export default class Packet extends DoublyLinkable {
         this.pos += length;
     }
 
-    gVarInt(): number {
+    gvarint(): number {
         let byte = this.view.getUint8(this.pos++);
         let result = 0;
 
@@ -361,27 +368,27 @@ export default class Packet extends DoublyLinkable {
         this.view.setUint8(this.pos - size - 1, size);
     }
 
-    psmarts(value: number): void {
+    psmart(value: number): void {
         if (value < 64 && value >= -64) {
             this.p1(value + 64);
         } else if (value < 16384 && value >= -16384) {
             this.p2(value + 0xc000);
         } else {
-            throw new Error('Error psmarts out of range: ' + value);
+            throw new Error('Error psmart out of range: ' + value);
         }
     }
 
-    psmart(value: number): void {
+    psmarts(value: number): void {
         if (value >= 0 && value < 128) {
             this.p1(value);
         } else if (value >= 0 && value < 32768) {
             this.p2(value + 0x8000);
         } else {
-            throw new Error('Error psmart out of range: ' + value);
+            throw new Error('Error psmarts out of range: ' + value);
         }
     }
 
-    pVarInt(value: number) {
+    pvarint(value: number) {
         if ((value & 0xffffff80) != 0) {
             if ((value & 0xffffc000) != 0) {
                 if ((value & 0xffe00000) != 0) {
@@ -401,19 +408,19 @@ export default class Packet extends DoublyLinkable {
         this.view.setUint8(this.pos++, value & 0x7f);
     }
 
-    bitStart(): void {
-        this.bitPos = this.pos << 3;
+    gbitstart(): void {
+        this.bitpos = this.pos << 3;
     }
 
-    bitEnd(): void {
-        this.pos = (this.bitPos + 7) >>> 3;
+    gbitend(): void {
+        this.pos = (this.bitpos + 7) >>> 3;
     }
 
-    gBit(n: number): number {
-        let bytePos: number = this.bitPos >>> 3;
-        let remaining: number = 8 - (this.bitPos & 7);
+    gbit(n: number): number {
+        let bytePos: number = this.bitpos >>> 3;
+        let remaining: number = 8 - (this.bitpos & 7);
         let value: number = 0;
-        this.bitPos += n;
+        this.bitpos += n;
 
         for (; n > remaining; remaining = 8) {
             value += (this.view.getUint8(bytePos++) & Packet.bitmask[remaining]) << (n - remaining);
@@ -429,9 +436,9 @@ export default class Packet extends DoublyLinkable {
         return value;
     }
 
-    pBit(n: number, value: number): void {
-        const pos: number = this.bitPos;
-        this.bitPos += n;
+    pbit(n: number, value: number): void {
+        const pos: number = this.bitpos;
+        this.bitpos += n;
         let bytePos: number = pos >>> 3;
         let remaining: number = 8 - (pos & 7);
 

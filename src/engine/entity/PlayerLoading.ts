@@ -97,7 +97,7 @@ export class PlayerLoading {
         if (version >= 7) {
             for (let i = 0; i < varpCount; i++) {
                 const id = sav.g2();
-                player.vars[id] = sav.gVarInt();
+                player.vars[id] = sav.gvarint();
             }
         } else {
             for (let i = 0; i < varpCount; i++) {

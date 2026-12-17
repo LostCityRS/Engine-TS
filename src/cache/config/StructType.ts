@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import { ParamHelper, ParamHolder, ParamMap } from '#/cache/config/ParamHelper.js';
 import Packet from '#/io/Packet.js';
@@ -65,7 +64,7 @@ export default class StructType extends ConfigType implements ParamHolder {
         if (code === 249) {
             this.params = ParamHelper.decodeParams(dat);
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized struct config code: ${code}`);
         }

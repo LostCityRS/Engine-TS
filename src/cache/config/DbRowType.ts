@@ -1,6 +1,5 @@
 import fs from 'fs';
 
-
 import { ConfigType } from '#/cache/config/ConfigType.js';
 import DbTableType from '#/cache/config/DbTableType.js';
 import ScriptVarType from '#/cache/config/ScriptVarType.js';
@@ -86,7 +85,7 @@ export default class DbRowType extends ConfigType {
         } else if (code === 4) {
             this.tableId = dat.g2();
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized dbrow config code: ${code}`);
         }
@@ -112,7 +111,7 @@ export default class DbRowType extends ConfigType {
                 const index = typeId + fieldId * types.length;
 
                 if (type === ScriptVarType.STRING) {
-                    values[index] = dat.gjstr();
+                    values[index] = dat.gstr();
                 } else {
                     values[index] = dat.g4s();
                 }

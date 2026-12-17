@@ -70,9 +70,9 @@ export default class ParamType extends ConfigType {
         } else if (code === 4) {
             this.autodisable = false;
         } else if (code === 5) {
-            this.defaultString = dat.gjstr();
+            this.defaultString = dat.gstr();
         } else if (code === 250) {
-            this.debugname = dat.gjstr();
+            this.debugname = dat.gstr();
         } else {
             throw new Error(`Unrecognized param config code: ${code}`);
         }
