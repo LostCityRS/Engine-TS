@@ -282,7 +282,7 @@ export default class ScriptState {
     }
 
     get stringOperand(): string {
-        return this.script.stringOperands[this.pc];
+        return this.script.stringOperands[this.script.intOperands[this.pc]];
     }
 
     popInt(): number {
