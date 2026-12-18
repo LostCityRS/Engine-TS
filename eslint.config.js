@@ -8,6 +8,7 @@ export default [
         ignores: ['bundle.js', 'eslint.config.js', 'out/**/*', 'public/**/*', 'data/**/*', 'src/3rdparty/**/*', 'src/**/*.test.ts', 'src/**/*.bench.ts']
     },
     { languageOptions: { globals: globals.node } },
+    { files: ['view/**/*.js'], languageOptions: { globals: globals.browser } },
     pluginJs.configs.recommended,
     ...tseslint.configs.recommended, // recommendedTypeChecked
     // {
