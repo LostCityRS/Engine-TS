@@ -50,10 +50,12 @@ try {
     await startWeb();
     await startManagementWeb();
 } catch (err) {
-    printFatalError(`Could not open a server port: ${err instanceof Error ? err.message : err}`);
+    const { code, port, message } = err as NodeJS.ErrnoException & { port?: number };
+    printFatalError(code === 'EADDRINUSE' ? `Port ${port} is already used by another program. Close it or choose a different port.` : `Could not open a server port: ${message}`);
 }
 
 printInfo(kleur.green().bold('World ready') + kleur.white().bold(`: Visit http://localhost${Environment.web.port === 80 ? '' : `:${Environment.web.port}`}/rs2.cgi`));
+process.send?.({ type: 'ready' });
 
 register.setDefaultLabels({ nodeId: Environment.node.id });
 collectDefaultMetrics({ register });
