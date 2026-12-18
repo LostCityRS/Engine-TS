@@ -13,9 +13,6 @@ The project organizes historical versions into branches. You will need matching 
 
 ## Getting Started
 
-> [!IMPORTANT]
-> If you run into issues, please see our [common issues](#common-issues).
-
 The [Server](https://github.com/LostCityRS/Server) repository will simplify setup for most users. Download that repository and follow the instructions there.
 
 ### Manual Setup
@@ -26,13 +23,14 @@ In absence of the [Server](https://github.com/LostCityRS/Server) scripts, downlo
 git clone https://github.com/LostCityRS/Engine-TS -b 274 --single-branch engine
 git clone https://github.com/LostCityRS/Content -b 274 --single-branch content
 cd engine
-npm start
+npm run setup
 ```
 
 \* *use `--single-branch` when you don't need to track the commit history of all versions*
 
-Open [http://localhost:8898/setup](http://localhost:8898/setup) to configure world settings.
-This page reads and writes `data/config/world.json` through the management server.
+This opens a page where you configure your world. Press **Save and start world** when you are done.
+
+Next time, run `npm start` to start the world with the same settings. To change them, open [http://localhost:8898/setup](http://localhost:8898/setup) while the world is running, then restart it. Settings are kept in `data/config/world.json`.
 
 ### Client
 
