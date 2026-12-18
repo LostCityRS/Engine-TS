@@ -1,0 +1,135 @@
+name: Cherry-pick
+
+on:
+  issue_comment:
+    types: [created]
+
+concurrency:
+  group: cherry-pick
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  pick:
+    if: github.event.issue.pull_request && vars.MERGE_BOT_APP_ID != '' && vars.MERGE_TEAM != ''
+    runs-on: ubuntu-latest
+    steps:
+      - id: parse
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          read -r -d '' body <<<"$BODY" || true
+          n='[0-9]+(\.[0-9]+)?'
+          if [[ $body =~ ^($n)\+$ ]]; then
+            echo "lo=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          elif [[ $body =~ ^($n)-($n)$ ]]; then
+            echo "lo=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            echo "hi=${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
+          elif [[ $body =~ ^($n)$ ]]; then
+            echo "lo=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            echo "hi=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: token
+        if: steps.parse.outputs.lo
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.MERGE_BOT_APP_ID }}
+          private-key: ${{ secrets.MERGE_BOT_PRIVATE_KEY }}
+
+      - id: auth
+        if: steps.parse.outputs.lo
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ORG: ${{ github.repository_owner }}
+          TEAM: ${{ vars.MERGE_TEAM }}
+          ACTOR: ${{ github.event.comment.user.login }}
+        run: |
+          state=$(gh api "orgs/$ORG/teams/$TEAM/memberships/$ACTOR" --jq .state 2>/dev/null || true)
+          if [ "$state" = active ]; then
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.auth.outputs.ok
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.token.outputs.token }}
+          fetch-depth: 0
+
+      - if: steps.auth.outputs.ok
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SLUG: ${{ steps.token.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          LO: ${{ steps.parse.outputs.lo }}
+          HI: ${{ steps.parse.outputs.hi }}
+        run: |
+          set -uo pipefail
+
+          reply() {
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$1" --silent
+          }
+
+          gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
+
+          pr=$(gh api "repos/$REPO/pulls/$PR") || exit 1
+          if [ "$(jq -r .merged <<<"$pr")" = true ]; then
+            sha=$(jq -r .merge_commit_sha <<<"$pr")
+          elif [ "$(jq -r .state <<<"$pr")" = open ]; then
+            if ! sha=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash --jq .sha 2>&1); then
+              reply "Could not squash-merge: $sha"
+              exit 1
+            fi
+          else
+            reply "This PR was closed without merging."
+            exit 1
+          fi
+
+          git config user.name "${SLUG}[bot]"
+          git config user.email "$(gh api "/users/${SLUG}[bot]" --jq .id)+${SLUG}[bot]@users.noreply.github.com"
+          git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*' || exit 1
+
+          targets=$(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin \
+            | grep -E '^[0-9]+(\.[0-9]+)?$' \
+            | awk -v lo="$LO" -v hi="$HI" '$1+0 >= lo+0 && (hi == "" || $1+0 <= hi+0)' \
+            | sort -V)
+          if [ -z "$targets" ]; then
+            reply "No branches in that range."
+            exit 1
+          fi
+
+          mainline=""
+          if [ "$(git rev-list --parents -n1 "$sha" | wc -w)" -gt 2 ]; then
+            mainline="-m 1"
+          fi
+
+          failed=0
+          rows=""
+          for b in $targets; do
+            if git merge-base --is-ancestor "$sha" "origin/$b"; then
+              rows+="| \`$b\` | merged |"$'\n'
+              continue
+            fi
+            git checkout -q --detach "origin/$b"
+            if git cherry-pick --empty=drop $mainline "$sha" >/dev/null 2>&1; then
+              if [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$b")" ]; then
+                rows+="| \`$b\` | already applied |"$'\n'
+              elif git push -q origin "HEAD:refs/heads/$b"; then
+                rows+="| \`$b\` | $(git rev-parse HEAD) |"$'\n'
+              else
+                rows+="| \`$b\` | push rejected |"$'\n'
+                failed=1
+              fi
+            else
+              files=$(git diff --name-only --diff-filter=U | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
+              git cherry-pick --abort
+              rows+="| \`$b\` | conflict: ${files:-cherry-pick failed} |"$'\n'
+              failed=1
+            fi
+          done
+
+          reply "| Branch | Result |"$'\n'"| --- | --- |"$'\n'"$rows"
+          exit $failed
