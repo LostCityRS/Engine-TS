@@ -307,6 +307,7 @@ export default class Player extends PathingEntity {
 
     session: string = 'headless';
     input: InputTracking;
+    submitInput: boolean = false;
 
     slot: number = -1;
     uid: number = -1;
@@ -463,7 +464,6 @@ export default class Player extends PathingEntity {
         this.lastAppearance = 0;
         this.appearanceBuf = null;
         this.isActive = false;
-        this.input.flush();
     }
 
     resetEntity(respawn: boolean) {
@@ -1364,8 +1364,6 @@ export default class Player extends PathingEntity {
 
         stream.p1(this.gender);
         stream.p1(this.headicons);
-
-        // todo: transmog support - write first "slot" with -1, followed by npc ID
 
         const skippedSlots = [];
 

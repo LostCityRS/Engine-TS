@@ -1,0 +1,28 @@
+import Player from '#/engine/entity/Player.js';
+import ClientGameMessageHandler from '#/network/game/client/ClientGameMessageHandler.js';
+import EventTracking from '#/network/game/client/model/EventTracking.js';
+
+export default class EventTrackingHandler extends ClientGameMessageHandler<EventTracking> {
+    handle(message: EventTracking, player: Player): boolean {
+        const bytes: Uint8Array = message.bytes;
+        if (bytes.length === 0 || bytes.length > 500) {
+            return false;
+        }
+        if (!player.input.isActive()) {
+            return false;
+        }
+        // Mark that the player has sent at least one report in this tracking.
+        player.input.hasSeenReport = true;
+        // Only parse the data if we're specifically profiling this player.
+        if (!player.input.shouldSubmitTrackingDetails()) {
+            return true;
+        }
+        if (player.input.recordedBlobsSizeTotal > 50_000) {
+            // An upper limit for the quantity of data used for a tracking session.
+            // Prevents further parsing/storing of events.
+            return false;
+        }
+        player.input.record(bytes);
+        return true;
+    }
+}

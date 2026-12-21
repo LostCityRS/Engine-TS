@@ -2119,7 +2119,7 @@ class World {
 
                 const player = this.getPlayerByUsername(username);
                 if (player) {
-                    player.input.active = state;
+                    player.submitInput = state;
                 }
             } else if (opcode === FriendsServerOpcodes.RELAY_RELOAD) {
                 this.reload(false);
@@ -2421,7 +2421,7 @@ class World {
             const offenderPlayer = this.getPlayerByUsername(offender);
             if (offenderPlayer) {
                 // Immediately turn on tracking when a user is reported as macroing or abusing a bug.
-                offenderPlayer.input.active = true;
+                offenderPlayer.submitInput = true;
             }
         }
         this.loggerThread.postMessage({
