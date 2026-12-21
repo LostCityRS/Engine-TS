@@ -18,7 +18,21 @@ import ScriptPointer, { ActivePlayer, ProtectedActivePlayer } from '#/engine/scr
 import ScriptProvider from '#/engine/script/ScriptProvider.js';
 import { CommandHandlers } from '#/engine/script/ScriptRunner.js';
 import ScriptState from '#/engine/script/ScriptState.js';
-import { check, CoordValid, HitTypeValid, IDKTypeValid, InvTypeValid, NpcTypeValid, NumberNotNull, ObjTypeValid, PlayerStatValid, SeqTypeValid, StringNotNull, GenderValid, HuntVisValid } from '#/engine/script/ScriptValidators.js';
+import {
+    check,
+    CoordValid,
+    HitTypeValid,
+    IDKTypeValid,
+    InvTypeValid,
+    NpcTypeValid,
+    NumberNotNull,
+    ObjTypeValid,
+    PlayerStatValid,
+    SeqTypeValid,
+    StringNotNull,
+    GenderValid,
+    HuntVisValid
+} from '#/engine/script/ScriptValidators.js';
 import ServerTriggerType from '#/engine/script/ServerTriggerType.js';
 import World from '#/engine/World.js';
 import CamReset from '#/network/game/server/model/CamReset.js';

@@ -225,7 +225,7 @@ export class FriendServerRepository {
             .where('account_id', '=', account.id)
             .select(({ fn }) => fn.countAll().as('count'))
             .executeTakeFirst();
-        const limit = 100;
+        const limit = account.members ? 200 : 100;
 
         if (list && (list.count as number) >= limit) {
             return;

@@ -523,6 +523,10 @@ const ScriptOpcodePointers: {
         require: ['p_active_player'],
         require2: ['p_active_player2']
     },
+    [ScriptOpcode.P_TEMPRUN]: {
+        require: ['p_active_player'],
+        require2: ['p_active_player2']
+    },
     [ScriptOpcode.STRONGQUEUE]: {
         require: ['active_player'],
         require2: ['active_player2']
@@ -530,10 +534,6 @@ const ScriptOpcodePointers: {
     [ScriptOpcode.STRONGQUEUEVARARG]: {
         require: ['active_player'],
         require2: ['active_player2']
-    },
-    [ScriptOpcode.P_TEMPRUN]: {
-        require: ['p_active_player'],
-        require2: ['p_active_player2']
     },
     [ScriptOpcode.PLAYERMEMBER]: {
         require: ['active_player']

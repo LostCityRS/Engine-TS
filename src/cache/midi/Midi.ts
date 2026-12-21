@@ -13,11 +13,11 @@ function readU16BE(data: Uint8Array, offset: number): number {
 }
 
 function readU32BE(data: Uint8Array, offset: number): number {
-    return ((data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3]) >>> 0;
+    return (((data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3]) >>> 0);
 }
 
 function readU32LE(data: Uint8Array, offset: number): number {
-    return (data[offset] | (data[offset + 1] << 8) | (data[offset + 2] << 16) | (data[offset + 3] << 24)) >>> 0;
+    return ((data[offset]) | (data[offset + 1] << 8) | (data[offset + 2] << 16) | (data[offset + 3] << 24)) >>> 0;
 }
 
 function readChunkId(data: Uint8Array, offset: number): string {
@@ -198,7 +198,7 @@ function parseMidiLength(src: Uint8Array): number | null {
     }
 
     const ppq = division || 1;
-    tempos.sort((a, b) => a.tick - b.tick || a.order - b.order);
+    tempos.sort((a, b) => (a.tick - b.tick) || (a.order - b.order));
 
     let currentTempo = 500000;
     let lastTick = 0;
