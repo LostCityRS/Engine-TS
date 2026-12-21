@@ -1,5 +1,3 @@
-import EventTrackingDecoder from '#/network/game/client/codec/EventTrackingDecoder.js';
-import EventTrackingHandler from '#/network/game/client/handler/EventTrackingHandler.js';
 import ClientGameProt from '#/network/game/client/ClientGameProt.js';
 import ClientGameMessageDecoder from '#/network/game/client/ClientGameMessageDecoder.js';
 import ClientGameMessageHandler from '#/network/game/client/ClientGameMessageHandler.js';
@@ -8,6 +6,7 @@ import ClientGameMessage from '#/network/game/client/ClientGameMessage.js';
 import ChatSetModeDecoder from '#/network/game/client/codec/ChatSetModeDecoder.js';
 import ClientCheatDecoder from '#/network/game/client/codec/ClientCheatDecoder.js';
 import CloseModalDecoder from '#/network/game/client/codec/CloseModalDecoder.js';
+import EventTrackingDecoder from '#/network/game/client/codec/EventTrackingDecoder.js';
 import FriendListAddDecoder from '#/network/game/client/codec/FriendListAddDecoder.js';
 import FriendListDelDecoder from '#/network/game/client/codec/FriendListDelDecoder.js';
 import IdleTimerDecoder from '#/network/game/client/codec/IdleTimerDecoder.js';
@@ -42,6 +41,7 @@ import TutClickSideDecoder from '#/network/game/client/codec/TutClickSideDecoder
 import ChatSetModeHandler from '#/network/game/client/handler/ChatSetModeHandler.js';
 import ClientCheatHandler from '#/network/game/client/handler/ClientCheatHandler.js';
 import CloseModalHandler from '#/network/game/client/handler/CloseModalHandler.js';
+import EventTrackingHandler from '#/network/game/client/handler/EventTrackingHandler.js';
 import FriendListAddHandler from '#/network/game/client/handler/FriendListAddHandler.js';
 import FriendListDelHandler from '#/network/game/client/handler/FriendListDelHandler.js';
 import IdleTimerHandler from '#/network/game/client/handler/IdleTimerHandler.js';
@@ -99,7 +99,6 @@ class ClientGameProtRepository {
     }
 
     constructor() {
-        this.bind(new EventTrackingDecoder(), new EventTrackingHandler());
         this.bind(new ClientCheatDecoder(), new ClientCheatHandler());
         this.bind(new CloseModalDecoder(), new CloseModalHandler());
         this.bind(new FriendListAddDecoder(), new FriendListAddHandler());
@@ -158,6 +157,7 @@ class ClientGameProtRepository {
         this.bind(new ResumePCountDialogDecoder(), new ResumePCountDialogHandler());
         this.bind(new TutClickSideDecoder(), new TutClickSideHandler());
         this.bind(new ChatSetModeDecoder(), new ChatSetModeHandler());
+        this.bind(new EventTrackingDecoder(), new EventTrackingHandler());
         this.bind(new ReportAbuseDecoder(), new ReportAbuseHandler());
     }
 }

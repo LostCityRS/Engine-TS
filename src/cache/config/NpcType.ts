@@ -74,7 +74,7 @@ export default class NpcType extends ConfigType {
     size = 1;
     models: Uint16Array | null = null;
     heads: Uint16Array | null = null;
-    hasanim = false;
+    hasalpha = false;
     readyanim = -1;
     walkanim = -1;
     walkanim_b = -1;
@@ -144,7 +144,7 @@ export default class NpcType extends ConfigType {
         } else if (code === 14) {
             this.walkanim = dat.g2();
         } else if (code === 16) {
-            this.hasanim = true;
+            this.hasalpha = true;
         } else if (code === 17) {
             this.walkanim = dat.g2();
             this.walkanim_b = dat.g2();
