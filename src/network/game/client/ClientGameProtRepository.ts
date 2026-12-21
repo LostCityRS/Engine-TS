@@ -121,7 +121,6 @@ class ClientGameProtRepository {
         this.bind(new MoveClickDecoder(ClientGameProt.MOVE_GAMECLICK), new MoveClickHandler());
         this.bind(new MoveClickDecoder(ClientGameProt.MOVE_OPCLICK), new MoveClickHandler());
         this.bind(new MoveClickDecoder(ClientGameProt.MOVE_MINIMAPCLICK), new MoveClickHandler());
-        // this.bind(new NoTimeoutDecoder(), new NoTimeoutHandler());
         this.bind(new OpHeldDecoder(ClientGameProt.OPHELD1, 1), new OpHeldHandler());
         this.bind(new OpHeldDecoder(ClientGameProt.OPHELD2, 2), new OpHeldHandler());
         this.bind(new OpHeldDecoder(ClientGameProt.OPHELD3, 3), new OpHeldHandler());
