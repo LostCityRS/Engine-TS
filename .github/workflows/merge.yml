@@ -1,0 +1,201 @@
+name: Merge Bot
+
+on:
+  issue_comment:
+    types: [created]
+  push:
+
+permissions: {}
+
+jobs:
+  pick:
+    if: >-
+      vars.MERGE_BOT_APP_ID != '' && vars.MERGE_TEAM != ''
+      && (
+        (github.event_name == 'issue_comment'
+          && github.event.issue.pull_request
+          && startsWith(github.event.comment.body, '/merge '))
+        || (github.event_name == 'push'
+          && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+          && !github.event.created && !github.event.deleted && !github.event.forced
+          && !endsWith(github.actor, '[bot]')
+          && contains(join(github.event.commits.*.message, ' '), 'apply:'))
+      )
+    concurrency:
+      group: merge-bot
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - id: token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.MERGE_BOT_APP_ID }}
+          private-key: ${{ secrets.MERGE_BOT_PRIVATE_KEY }}
+          permission-members: read
+
+      - id: auth
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          ORG: ${{ github.repository_owner }}
+          TEAM: ${{ vars.MERGE_TEAM }}
+          ACTOR: ${{ github.event_name == 'push' && github.actor || github.event.comment.user.login }}
+        run: |
+          state=$(gh api "orgs/$ORG/teams/$TEAM/memberships/$ACTOR" --jq .state 2>/dev/null || true)
+          if [ "$state" = active ]; then
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: write
+        if: steps.auth.outputs.ok
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.MERGE_BOT_APP_ID }}
+          private-key: ${{ secrets.MERGE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - if: steps.auth.outputs.ok
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.write.outputs.token }}
+          fetch-depth: 0
+
+      - if: steps.auth.outputs.ok
+        env:
+          GH_TOKEN: ${{ steps.write.outputs.token }}
+          SLUG: ${{ steps.write.outputs.app-slug }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          PR: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          COMMENTED_AT: ${{ github.event.comment.created_at }}
+        run: |
+          set -uo pipefail
+
+          parse() {
+            local n='[0-9]+(\.[0-9]+)?'
+            lo="" hi=""
+            if [[ $1 =~ ^($n)\+$ ]]; then
+              lo=${BASH_REMATCH[1]}
+            elif [[ $1 =~ ^($n)-($n)$ ]]; then
+              lo=${BASH_REMATCH[1]} hi=${BASH_REMATCH[3]}
+            elif [[ $1 =~ ^($n)$ ]]; then
+              lo=${BASH_REMATCH[1]} hi=${BASH_REMATCH[1]}
+            else
+              return 1
+            fi
+          }
+
+          pick() {
+            local sha=$1 mainline="" targets b files
+            targets=$(git for-each-ref --format='%(refname:lstrip=3)' refs/remotes/origin \
+              | grep -E '^[0-9]+(\.[0-9]+)?$' \
+              | awk -v lo="$lo" -v hi="$hi" '$1+0 >= lo+0 && (hi == "" || $1+0 <= hi+0)' \
+              | sort -V)
+            if [ -z "$targets" ]; then
+              rows="No branches in that range."
+              failed=1
+              return
+            fi
+            if [ "$(git rev-list --parents -n1 "$sha" | wc -w)" -gt 2 ]; then
+              mainline="-m 1"
+            fi
+            rows="| Branch | Result |"$'\n'"| --- | --- |"$'\n'
+            for b in $targets; do
+              if git merge-base --is-ancestor "$sha" "origin/$b"; then
+                rows+="| \`$b\` | merged |"$'\n'
+                continue
+              fi
+              git checkout -q --detach "origin/$b"
+              if git cherry-pick --empty=drop $mainline "$sha" >/dev/null 2>&1; then
+                if [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$b")" ]; then
+                  rows+="| \`$b\` | already applied |"$'\n'
+                elif git push -q origin "HEAD:refs/heads/$b"; then
+                  rows+="| \`$b\` | $(git rev-parse HEAD) |"$'\n'
+                  git fetch -q origin "+refs/heads/$b:refs/remotes/origin/$b"
+                else
+                  rows+="| \`$b\` | push rejected |"$'\n'
+                  failed=1
+                fi
+              else
+                files=$(git diff --name-only --diff-filter=U | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
+                git cherry-pick --abort
+                rows+="| \`$b\` | conflict: ${files:-cherry-pick failed} |"$'\n'
+                failed=1
+              fi
+            done
+          }
+
+          git config user.name "${SLUG}[bot]"
+          git config user.email "$(gh api "/users/${SLUG}[bot]" --jq .id)+${SLUG}[bot]@users.noreply.github.com"
+          git fetch -q --prune origin '+refs/heads/*:refs/remotes/origin/*' || exit 1
+          failed=0
+
+          if [ "$EVENT" = push ]; then
+            for sha in $(git rev-list --reverse --first-parent --no-merges "$BEFORE..$AFTER"); do
+              line=$(git log -1 --format=%B "$sha" | tr -d '\r' | sed '/^[[:space:]]*$/d' | tail -n1)
+              [[ $line =~ ^apply:[[:space:]]*([^[:space:]]+)[[:space:]]*$ ]] || continue
+              range=${BASH_REMATCH[1]}
+              committer=$(gh api "repos/$REPO/commits/$sha" --jq '.committer.login // empty' 2>/dev/null || true)
+              if [ "$committer" != "$ACTOR" ]; then
+                rows="Not applied: committed by \`${committer:-unknown}\`, pushed by \`$ACTOR\`."
+                failed=1
+              elif ! parse "$range"; then
+                rows="Not applied: \`$range\` is not a range."
+                failed=1
+              else
+                pick "$sha"
+              fi
+              printf '### %s\n\n%s\n\n' "$(git log -1 --format=%s "$sha")" "$rows" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+            exit $failed
+          fi
+
+          reply() {
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$1" --silent
+          }
+
+          body=${BODY//$'\r'/}
+          body=${body#/[Mm][Ee][Rr][Gg][Ee] }
+          read -r -d '' body <<<"$body" || true
+          if ! parse "$body"; then
+            gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=confused --silent
+            exit 0
+          fi
+
+          gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=rocket --silent
+
+          pr=$(gh api "repos/$REPO/pulls/$PR") || exit 1
+          if [ "$(jq -r .merged <<<"$pr")" = true ]; then
+            sha=$(jq -r .merge_commit_sha <<<"$pr")
+          elif [ "$(jq -r .state <<<"$pr")" = open ]; then
+            head=$(jq -r .head.sha <<<"$pr")
+            head_repo=$(jq -r '.head.repo.full_name // empty' <<<"$pr")
+            head_ref=$(jq -r .head.ref <<<"$pr")
+            last=$(gh api -X GET "repos/$head_repo/activity" -f ref="refs/heads/$head_ref" -f per_page=1 \
+              --jq '.[0] | "\(.after) \(.timestamp)"' 2>/dev/null || true)
+            pushed=$(date -ud "${last#* }" +%s 2>/dev/null || echo 0)
+            if [ -z "$last" ] || [ "${last%% *}" != "$head" ] || [ "$pushed" -eq 0 ] \
+              || [ "$pushed" -ge "$(date -ud "$COMMENTED_AT" +%s)" ]; then
+              reply "The branch changed after that comment, or its push history could not be read. Comment again to merge."
+              exit 1
+            fi
+            if ! sha=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$head" --jq .sha 2>&1); then
+              reply "Could not squash-merge: $sha"
+              exit 1
+            fi
+            git fetch -q origin
+          else
+            reply "This PR was closed without merging."
+            exit 1
+          fi
+
+          pick "$sha"
+          reply "$rows"
+          exit $failed
