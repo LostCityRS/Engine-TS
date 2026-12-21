@@ -4,22 +4,28 @@ on:
   issue_comment:
     types: [created]
 
-concurrency:
-  group: cherry-pick
-  cancel-in-progress: false
-
 permissions: {}
 
 jobs:
   pick:
-    if: github.event.issue.pull_request && vars.MERGE_BOT_APP_ID != '' && vars.MERGE_TEAM != ''
+    if: >-
+      github.event.issue.pull_request
+      && vars.MERGE_BOT_APP_ID != '' && vars.MERGE_TEAM != ''
+      && startsWith(github.event.comment.body, '/merge ')
+    environment: merge-bot
+    concurrency:
+      group: cherry-pick
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     steps:
       - id: parse
         env:
           BODY: ${{ github.event.comment.body }}
         run: |
-          read -r -d '' body <<<"$BODY" || true
+          body=${BODY//$'\r'/}
+          body=${body#/[Mm][Ee][Rr][Gg][Ee] }
+          read -r -d '' body <<<"$body" || true
           n='[0-9]+(\.[0-9]+)?'
           if [[ $body =~ ^($n)\+$ ]]; then
             echo "lo=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
@@ -37,6 +43,7 @@ jobs:
         with:
           app-id: ${{ vars.MERGE_BOT_APP_ID }}
           private-key: ${{ secrets.MERGE_BOT_PRIVATE_KEY }}
+          permission-members: read
 
       - id: auth
         if: steps.parse.outputs.lo
@@ -51,19 +58,30 @@ jobs:
             echo "ok=1" >> "$GITHUB_OUTPUT"
           fi
 
+      - id: write
+        if: steps.auth.outputs.ok
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.MERGE_BOT_APP_ID }}
+          private-key: ${{ secrets.MERGE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
       - if: steps.auth.outputs.ok
         uses: actions/checkout@v4
         with:
-          token: ${{ steps.token.outputs.token }}
+          token: ${{ steps.write.outputs.token }}
           fetch-depth: 0
 
       - if: steps.auth.outputs.ok
         env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          SLUG: ${{ steps.token.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.write.outputs.token }}
+          SLUG: ${{ steps.write.outputs.app-slug }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.issue.number }}
           COMMENT_ID: ${{ github.event.comment.id }}
+          COMMENTED_AT: ${{ github.event.comment.created_at }}
           LO: ${{ steps.parse.outputs.lo }}
           HI: ${{ steps.parse.outputs.hi }}
         run: |
@@ -73,13 +91,24 @@ jobs:
             gh api "repos/$REPO/issues/$PR/comments" -f body="$1" --silent
           }
 
-          gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
+          gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=rocket --silent
 
           pr=$(gh api "repos/$REPO/pulls/$PR") || exit 1
           if [ "$(jq -r .merged <<<"$pr")" = true ]; then
             sha=$(jq -r .merge_commit_sha <<<"$pr")
           elif [ "$(jq -r .state <<<"$pr")" = open ]; then
-            if ! sha=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash --jq .sha 2>&1); then
+            head=$(jq -r .head.sha <<<"$pr")
+            head_repo=$(jq -r '.head.repo.full_name // empty' <<<"$pr")
+            head_ref=$(jq -r .head.ref <<<"$pr")
+            last=$(gh api -X GET "repos/$head_repo/activity" -f ref="refs/heads/$head_ref" -f per_page=1 \
+              --jq '.[0] | "\(.after) \(.timestamp)"' 2>/dev/null || true)
+            pushed=$(date -ud "${last#* }" +%s 2>/dev/null || echo 0)
+            if [ -z "$last" ] || [ "${last%% *}" != "$head" ] || [ "$pushed" -eq 0 ] \
+              || [ "$pushed" -ge "$(date -ud "$COMMENTED_AT" +%s)" ]; then
+              reply "The branch changed after that comment, or its push history could not be read. Comment again to merge."
+              exit 1
+            fi
+            if ! sha=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$head" --jq .sha 2>&1); then
               reply "Could not squash-merge: $sha"
               exit 1
             fi
