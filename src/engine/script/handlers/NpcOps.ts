@@ -462,6 +462,12 @@ const NpcOps: CommandHandlers = {
         state.activeNpc.teleport(coord.x, coord.z, coord.level);
     },
 
+    [ScriptOpcode.NPC_TELEJUMP]: state => {
+        const coord: CoordGrid = check(state.popInt(), CoordValid);
+
+        state.activeNpc.teleJump(coord.x, coord.z, coord.level);
+    },
+
     // https://x.com/JagexAsh/status/1821835323808026853
     // https://x.com/JagexAsh/status/1780932943038345562
     [ScriptOpcode.NPC_WALK]: state => {
