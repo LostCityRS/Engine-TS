@@ -35,8 +35,13 @@ export default class OpLocHandler extends ClientGameMessageHandler<OpLoc> {
         }
 
         let locType = LocType.get(loc.type);
-        if (locType.multivarbit !== -1) {
-            const state = player.getVarBit(locType.multivarbit);
+        if (locType.multiloc.length > 0) {
+            let state = -1;
+            if (locType.multivarbit !== -1) {
+                state = player.getVarBit(locType.multivarbit);
+            } else if (locType.multivarp !== -1) {
+                state = player.getVar(locType.multivarp) as number;
+            }
 
             if (state >= 0 && state < locType.multiloc.length && locType.multiloc[state] !== -1) {
                 locType = LocType.get(locType.multiloc[state]);

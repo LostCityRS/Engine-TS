@@ -60,7 +60,7 @@ export function packSounds(b: Build): void {
     out.writeUInt16BE(0xffff, pos);
 
     const jag = buildJag([{ name: 'sounds.dat', data: out }], false, b.store, 'sounds');
-    if (b.opts.verify && !Packet.checkcrc(jag, 0, jag.length, -1491954823)) {
+    if (b.opts.verify && !Packet.checkcrc(jag, 0, jag.length, 349434299)) {
         throw new Error('sounds checksum mismatch!\nYou can disable this safety check by setting build.verify to false in data/config/world.json');
     }
 

@@ -3,7 +3,7 @@ import { ConfigCodec, parseNumber } from '#tools/pack/config/Codec.js';
 const codec: ConfigCodec = {
     type: 'varbit',
     client: true,
-    crc: -1746090972,
+    crc: 1971565050,
     required: ['basevar', 'startbit', 'endbit'],
 
     parse(key, value, ctx) {

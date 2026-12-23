@@ -9,6 +9,7 @@ import { ModelPack } from './IdkConfig.js';
 import { SeqPack } from './SeqConfig.js';
 import { TexturePack } from './FloConfig.js';
 import { VarbitPack } from './VarbitConfig.js';
+import { VarpPack } from './VarpConfig.js';
 
 export const LocPack = new IdPack('loc', `${Environment.build.srcDir}/pack`).load();
 
@@ -135,6 +136,7 @@ export function unpackLocModels(config: ConfigIdx, id: number): LocModels {
         } else if (code === 75) {
             dat.gbool();
         } else if (code === 77) {
+            dat.g2();
             dat.g2();
 
             const states = dat.g1();
@@ -329,8 +331,12 @@ export function unpackLocConfig(config: ConfigIdx, id: number): string[] {
             def.push(`raiseobject=${raiseobject ? 'yes' : 'no'}`);
         } else if (code === 77) {
             const varbit = dat.g2();
-            const name = VarbitPack.getById(varbit) || `varbit_${varbit}`;
-            def.push(`multivarbit=${name}`);
+            const varp = dat.g2();
+            if (varbit !== 65535) {
+                def.push(`multivar=${VarbitPack.getById(varbit) || `varbit_${varbit}`}`);
+            } else if (varp !== 65535) {
+                def.push(`multivar=${VarpPack.getById(varp) || `varp_${varp}`}`);
+            }
 
             const states = dat.g1();
             for (let i = 0; i <= states; i++) {

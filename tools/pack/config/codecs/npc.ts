@@ -3,10 +3,10 @@ import { BlockWalk } from '#/engine/entity/BlockWalk.js';
 import { MoveRestrict } from '#/engine/entity/MoveRestrict.js';
 import { NpcMode } from '#/engine/entity/NpcMode.js';
 import ColorConversion from '#/util/ColorConversion.js';
-import { ConfigCodec, ParamValue, parseBoolean, parseNumber, parseString } from '#tools/pack/config/Codec.js';
+import { ConfigCodec, packStepError, ParamValue, parseBoolean, parseNumber, parseString } from '#tools/pack/config/Codec.js';
 import { parseParamLine } from '#tools/pack/config/Lookup.js';
 
-const STRING_KEYS = ['name', 'desc', 'op1', 'op2', 'op3', 'op4', 'op5'];
+const STRING_KEYS = ['name', 'desc', 'op1', 'op2', 'op3', 'op4', 'op5', 'multivar', 'multinpc'];
 const NUMBER_KEYS = [
     'size',
     'resizex',
@@ -38,7 +38,7 @@ const STAT_KEYS = ['hitpoints', 'attack', 'strength', 'defence', 'magic', 'range
 const codec: ConfigCodec = {
     type: 'npc',
     client: true,
-    crc: 424938091,
+    crc: 840076973,
 
     parse(key, value, ctx) {
         if (STRING_KEYS.includes(key)) {
@@ -184,7 +184,7 @@ const codec: ConfigCodec = {
         return undefined;
     },
 
-    encode(debugname, config, _ctx, client, server) {
+    encode(debugname, config, ctx, client, server) {
         const recol_s: number[] = [];
         const recol_d: number[] = [];
         let name: string | null = null;
@@ -193,6 +193,9 @@ const codec: ConfigCodec = {
         const params: ParamValue[] = [];
         const patrol: number[][] = [];
         let vislevel = false;
+        let multivarbit = -1;
+        let multivarp = -1;
+        const multinpc: number[] = [];
 
         for (const { key, value } of config) {
             if (key === 'name') {
@@ -337,6 +340,19 @@ const codec: ConfigCodec = {
             } else if (key === 'regenrate') {
                 server.p1(214);
                 server.p2(value as number);
+            } else if (key === 'multivar') {
+                multivarbit = ctx.id('varbit', value as string);
+                multivarp = ctx.id('varp', value as string);
+                if (multivarbit === -1 && multivarp === -1) {
+                    throw packStepError(debugname, `Unknown multivar: ${value}`);
+                }
+            } else if (key === 'multinpc') {
+                const [index, npc] = (value as string).split(',');
+                const npcId = ctx.id('npc', npc);
+                if (npcId === -1) {
+                    throw packStepError(debugname, `Unknown multinpc: ${npc}`);
+                }
+                multinpc[parseInt(index)] = npcId;
             }
         }
 
@@ -376,6 +392,20 @@ const codec: ConfigCodec = {
         if (!vislevel) {
             client.p1(95);
             client.p2(1);
+        }
+
+        if (multinpc.length > 0) {
+            client.p1(106);
+            client.p2(multivarbit);
+            client.p2(multivarp);
+            client.p1(multinpc.length - 1);
+            for (let k = 0; k < multinpc.length; k++) {
+                if (typeof multinpc[k] !== 'undefined') {
+                    client.p2(multinpc[k]);
+                } else {
+                    client.p2(65535);
+                }
+            }
         }
 
         if (patrol.length > 0) {

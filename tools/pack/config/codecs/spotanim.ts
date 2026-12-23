@@ -6,7 +6,7 @@ const NUMBER_KEYS = ['resizeh', 'resizev', 'angle', 'ambient', 'contrast'];
 const codec: ConfigCodec = {
     type: 'spotanim',
     client: true,
-    crc: 1145838588,
+    crc: -1877311792,
 
     parse(key, value, ctx) {
         if (NUMBER_KEYS.includes(key)) {

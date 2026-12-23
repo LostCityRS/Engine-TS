@@ -55,6 +55,7 @@ const STATS: Record<string, number> = {
     herblore: 15,
     agility: 16,
     thieving: 17,
+    slayer: 18,
     runecraft: 20
 };
 const FONTS: Record<string, number> = { p11_full: 0, p12_full: 1, b12_full: 2, q8_full: 3 };
@@ -676,7 +677,7 @@ export function packInterfaces(b: Build): void {
             }
 
             const jag = buildJag([{ name: 'data', data: client.data.subarray(0, client.pos) }], true, b.store, 'interface');
-            if (b.opts.verify && !Packet.checkcrc(jag, 0, jag.length, 123011849)) {
+            if (b.opts.verify && !Packet.checkcrc(jag, 0, jag.length, 1498235731)) {
                 throw new Error('interface checksum mismatch!\nYou can disable this safety check by setting build.verify to false in data/config/world.json');
             }
 

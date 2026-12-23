@@ -5,7 +5,7 @@ const NUMBER_KEYS = ['loops', 'priority', 'maxloops'];
 const codec: ConfigCodec = {
     type: 'seq',
     client: true,
-    crc: -2029399626,
+    crc: 917635080,
 
     parse(key, value, ctx) {
         if (NUMBER_KEYS.includes(key)) {

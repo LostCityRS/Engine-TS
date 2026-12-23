@@ -90,7 +90,7 @@ export function createDefaultWorldConfig(): WorldConfig {
             managementPort: 8898
         },
         engine: {
-            revision: 289
+            revision: 291
         },
         node: {
             id: 10,

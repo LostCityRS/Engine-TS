@@ -12,7 +12,7 @@ const CENTREPIECE_STRAIGHT = 10;
 const codec: ConfigCodec = {
     type: 'loc',
     client: true,
-    crc: -795412965,
+    crc: -2138603040,
 
     parse(key, value, ctx) {
         if (STRING_KEYS.includes(key)) {
@@ -73,6 +73,7 @@ const codec: ConfigCodec = {
         let desc: string | null = null;
         const params: ParamValue[] = [];
         let multivarbit = -1;
+        let multivarp = -1;
         const multiloc: number[] = [];
 
         for (const { key, value } of config) {
@@ -187,11 +188,11 @@ const codec: ConfigCodec = {
                 client.p1(75);
                 client.pbool(value as boolean);
             } else if (key === 'multivar') {
-                const varbitId = ctx.id('varbit', value as string);
-                if (varbitId === -1) {
+                multivarbit = ctx.id('varbit', value as string);
+                multivarp = ctx.id('varp', value as string);
+                if (multivarbit === -1 && multivarp === -1) {
                     throw packStepError(debugname, `Unknown multivar: ${value}`);
                 }
-                multivarbit = varbitId;
             } else if (key === 'multiloc') {
                 const [index, loc] = (value as string).split(',');
                 const locId = ctx.id('loc', loc);
@@ -258,7 +259,7 @@ const codec: ConfigCodec = {
             }
         }
 
-        if (name === null && active !== 0 && multivarbit === -1) {
+        if (name === null && active !== 0 && multiloc.length === 0) {
             const shouldTransmit = active === 1 || (active === -1 && models.some(m => m.shape === CENTREPIECE_STRAIGHT));
             if (shouldTransmit) {
                 name = debugname;
@@ -275,9 +276,10 @@ const codec: ConfigCodec = {
             client.pjstr(desc);
         }
 
-        if (multivarbit !== -1) {
+        if (multiloc.length > 0) {
             client.p1(77);
             client.p2(multivarbit);
+            client.p2(multivarp);
             client.p1(multiloc.length - 1);
             for (let k = 0; k < multiloc.length; k++) {
                 client.p2(typeof multiloc[k] !== 'undefined' ? multiloc[k] : 65535);

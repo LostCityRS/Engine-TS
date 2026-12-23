@@ -12,7 +12,7 @@ const MODEL_KEYS = ['model', 'manwear2', 'womanwear2', 'manwear3', 'womanwear3',
 const codec: ConfigCodec = {
     type: 'obj',
     client: true,
-    crc: 1565507783,
+    crc: -1058901751,
 
     parse(key, value, ctx) {
         if (STRING_KEYS.includes(key)) {

@@ -7,7 +7,7 @@ const PERSISTABLE = ['int', 'coord', 'boolean', 'obj', 'namedobj'];
 const codec: ConfigCodec = {
     type: 'varp',
     client: true,
-    crc: 266133304,
+    crc: 922686970,
 
     parse(key, value) {
         if (key === 'clientcode') {

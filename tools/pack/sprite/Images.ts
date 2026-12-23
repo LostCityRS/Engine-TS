@@ -359,7 +359,7 @@ export async function packMedia(b: Build): Promise<void> {
         entries.push([`${name}.dat`, await image(b, 'sprites', name)]);
     }
 
-    writeClient(b, 4, 'media', spriteJag(entries, false, b, 'media'), -1710005394);
+    writeClient(b, 4, 'media', spriteJag(entries, false, b, 'media'), 151503439);
 }
 
 export async function packTextures(b: Build): Promise<void> {

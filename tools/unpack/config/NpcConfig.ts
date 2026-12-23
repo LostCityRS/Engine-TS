@@ -11,6 +11,8 @@ import IdPack from '#tools/pack/core/IdPack.js';
 import { ModelPack } from './IdkConfig.js';
 import { SeqPack } from './SeqConfig.js';
 import { TexturePack } from './FloConfig.js';
+import { VarbitPack } from './VarbitConfig.js';
+import { VarpPack } from './VarpConfig.js';
 
 export const NpcPack = new IdPack('npc', `${Environment.build.srcDir}/pack`).load();
 
@@ -166,6 +168,24 @@ export function unpackNpcConfig(config: ConfigIdx, id: number, compare?: ConfigI
         } else if (code === 103) {
             const turnspeed = dat.g2();
             def.push(`turnspeed=${turnspeed}`);
+        } else if (code === 106) {
+            const varbit = dat.g2();
+            const varp = dat.g2();
+            if (varbit !== 65535) {
+                def.push(`multivar=${VarbitPack.getById(varbit) || `varbit_${varbit}`}`);
+            } else if (varp !== 65535) {
+                def.push(`multivar=${VarpPack.getById(varp) || `varp_${varp}`}`);
+            }
+
+            const states = dat.g1();
+            for (let i = 0; i <= states; i++) {
+                const multinpc = dat.g2();
+
+                if (multinpc !== 65535) {
+                    const npc = NpcPack.getById(multinpc) || `npc_${multinpc}`;
+                    def.push(`multinpc=${i},${npc}`);
+                }
+            }
         } else {
             printWarning(`unknown npc code ${code}`);
         }

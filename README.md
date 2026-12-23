@@ -1,5 +1,5 @@
 <div align="center">
-    <h1>Lost City - January 17, 2005</h1>
+    <h1>Lost City - January 31, 2005</h1>
 </div>
 
 > [!NOTE]
@@ -20,8 +20,8 @@ The [Server](https://github.com/LostCityRS/Server) repository will simplify setu
 In absence of the [Server](https://github.com/LostCityRS/Server) scripts, download the specific engine and content repositories/branches you desire and extract them to the same parent folder.
 
 ```sh
-git clone https://github.com/LostCityRS/Engine-TS -b 289 --single-branch engine
-git clone https://github.com/LostCityRS/Content -b 289 --single-branch content
+git clone https://github.com/LostCityRS/Engine-TS -b 291 --single-branch engine
+git clone https://github.com/LostCityRS/Content -b 291 --single-branch content
 cd engine
 npm run setup
 ```
