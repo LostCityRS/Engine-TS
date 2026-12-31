@@ -1,16 +1,26 @@
 name: PR title should be in conventional commit format
 
 on:
-  pull_request_target:
-    types:
-    - opened
-    - edited
-    - synchronize
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
 
 jobs:
   main:
     runs-on: ubuntu-latest
     steps:
-    - uses: amannn/action-semantic-pull-request@v6
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Validate PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        shell: python
+        run: |
+          import os
+          import re
+
+          types = "build chore ci docs feat fix perf refactor revert style test".split()
+          pattern = rf"({'|'.join(types)})(\([^()\s]+\))?!?: \S.*"
+          if not re.fullmatch(pattern, os.environ["PR_TITLE"]):
+              print("::error::Use a Conventional Commit title such as 'fix: correct the animation' or 'feat(combat): add a new attack'.")
+              print("Allowed types:", ", ".join(types))
+              raise SystemExit(1)
