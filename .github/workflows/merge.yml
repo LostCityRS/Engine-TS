@@ -175,6 +175,7 @@ jobs:
           if [ "$(jq -r .merged <<<"$pr")" = true ]; then
             sha=$(jq -r .merge_commit_sha <<<"$pr")
           elif [ "$(jq -r .state <<<"$pr")" = open ]; then
+            title=$(jq -er '.title | select(type == "string" and test("\\S"))' <<<"$pr") || exit 1
             head=$(jq -r .head.sha <<<"$pr")
             head_repo=$(jq -r '.head.repo.full_name // empty' <<<"$pr")
             head_ref=$(jq -r .head.ref <<<"$pr")
@@ -186,7 +187,8 @@ jobs:
               reply "The branch changed after that comment, or its push history could not be read. Comment again to merge."
               exit 1
             fi
-            if ! sha=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$head" --jq .sha 2>&1); then
+            if ! sha=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$head" \
+              -f commit_title="$title (#$PR)" --jq .sha 2>&1); then
               reply "Could not squash-merge: $sha"
               exit 1
             fi
