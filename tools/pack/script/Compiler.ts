@@ -354,6 +354,7 @@ export async function compileScripts(b: Build): Promise<void> {
             stream.setEncoding('utf8');
             stream.on('data', data => (output += data));
         }
+        child.channel!.ref();
         child.send(task);
     });
 
