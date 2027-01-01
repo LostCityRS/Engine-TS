@@ -3,6 +3,7 @@ import Environment from '#/util/Environment.js';
 
 export class LoginClient extends InternalClient {
     private nodeId = 0;
+    private startupSent = false;
 
     constructor(nodeId: number) {
         super('login', Environment.login.host, Environment.login.port);
@@ -10,13 +11,16 @@ export class LoginClient extends InternalClient {
         this.nodeId = nodeId;
     }
 
-    public async worldStartup() {
-        await this.connect();
+    // the login server may start later than the world, so world_startup goes out on the first working connection.
+    // only once and before any login, otherwise it would log out accounts that are really online
+    override async connect() {
+        await super.connect();
 
-        if (!this.ws || !this.wsr || !this.wsr.checkIfWsLive()) {
+        if (this.startupSent || !this.ws || !this.wsr || !this.wsr.checkIfWsLive()) {
             return;
         }
 
+        this.startupSent = true;
         this.ws.send(
             JSON.stringify({
                 type: 'world_startup',
@@ -25,6 +29,10 @@ export class LoginClient extends InternalClient {
                 profile: Environment.node.profile
             })
         );
+    }
+
+    public async worldStartup() {
+        await this.connect();
     }
 
     public async playerLogin(username: string, password: string, uid: number, socket: string, remoteAddress: string, reconnecting: boolean, hasSave: boolean) {
